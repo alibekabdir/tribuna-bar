@@ -1,0 +1,46 @@
+import "./env";
+import { Pool } from "pg";
+import { seed } from "./seed";
+
+/**
+ * Для демо-стенда: если база пустая или демо-матчи почти все прошли — загружает
+ * демоданные заново с датами от текущего дня. На рабочей базе ничего не делает.
+ */
+async function main() {
+  if (process.env.ALLOW_DEMO_SEED !== "1") {
+    console.log("demo:refresh — пропущено (ALLOW_DEMO_SEED != 1)");
+    return;
+  }
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const r = await pool.query<{ total: number; upcoming: number }>(
+      `SELECT count(*)::int AS total,
+              count(*) FILTER (WHERE seating_end > now() + interval '1 day')::int AS upcoming
+         FROM events`,
+    );
+    const { total, upcoming } = r.rows[0];
+    if (total > 0 && upcoming >= 4) {
+      console.log(`demo:refresh — актуально (впереди матчей: ${upcoming})`);
+      return;
+    }
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await seed(c);
+      await c.query("COMMIT");
+      console.log("demo:refresh — демоданные загружены заново");
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -1,0 +1,25 @@
+import { z } from "zod";
+
+export const EventBody = z.object({
+  slug: z.string().regex(/^[a-z0-9-]{3,80}$/, "Адрес: латиница, цифры и дефис"),
+  tournament_id: z.number().int().nullable(),
+  sport: z.string().min(2).max(30),
+  title: z.string().min(2).max(120),
+  participant_a: z.string().max(60).nullable(),
+  participant_b: z.string().max(60).nullable(),
+  stage: z.string().max(80).nullable(),
+  starts_at: z.string(),
+  seating_start: z.string(),
+  seating_end: z.string(),
+  screen: z.string().min(1).max(60),
+  sound: z.boolean(),
+  entry_rules: z.string().max(500).nullable(),
+  conditions: z.string().max(500).nullable(),
+  seat_price: z.number().int().min(0),
+  seating_mode: z.enum(["seats", "free"]),
+  booking_open: z.boolean(),
+  status: z.enum(["draft", "published", "postponed", "cancelled"]),
+  status_note: z.string().max(300).nullable(),
+  poster_url: z.string().max(500).nullable(),
+  sort_order: z.number().int(),
+});

@@ -1,0 +1,26 @@
+# Тестовый стенд или небольшой сервер: PostgreSQL + сайт.
+# Перед запуском создайте .env (см. .env.example) и задайте POSTGRES_PASSWORD.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tribuna
+      POSTGRES_USER: tribuna
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tribuna:${POSTGRES_PASSWORD}@db:5432/tribuna
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "3000:3000"
+volumes:
+  pgdata:
+  uploads:
