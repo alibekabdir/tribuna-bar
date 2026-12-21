@@ -320,11 +320,15 @@ async function seed(c: PoolClient) {
   }
 
   // ---- Демо-сотрудники стенда ----------------------------------------------
+  // На публичном стенде пароль задаётся переменной DEMO_PASSWORD (общий для демо-входов).
+  // Без неё — простые пароли только для локальной разработки.
+  const shared = process.env.DEMO_PASSWORD;
+  if (!shared && process.env.NODE_ENV === "production") throw new Error("Задайте DEMO_PASSWORD для демо-стенда");
   const demoStaff: [string, string, string[], string][] = [
-    ["admin", "Управляющий (демо)", ["manager"], "admin12345"],
-    ["hall", "Администратор зала (демо)", ["hall_admin", "staff"], "hall12345"],
-    ["marketing", "Маркетолог (демо)", ["marketer"], "market12345"],
-    ["menu", "Редактор меню (демо)", ["menu_editor"], "menu12345"],
+    ["admin", "Управляющий (демо)", ["manager"], shared ?? "admin12345"],
+    ["hall", "Администратор зала (демо)", ["hall_admin", "staff"], shared ?? "hall12345"],
+    ["marketing", "Маркетолог (демо)", ["marketer"], shared ?? "market12345"],
+    ["menu", "Редактор меню (демо)", ["menu_editor"], shared ?? "menu12345"],
   ];
   for (const [login, name, roles, pass] of demoStaff) {
     await c.query(
@@ -348,7 +352,8 @@ async function main() {
     const staff = await seed(c);
     await c.query("COMMIT");
     console.log("Демоданные загружены. Входы в /admin (только для стенда):");
-    for (const [login, , roles, pass] of staff) console.log(`  ${login} / ${pass}  — ${roles.join(", ")}`);
+    for (const [login, , roles, pass] of staff)
+      console.log(`  ${login} / ${process.env.DEMO_PASSWORD ? "(пароль из DEMO_PASSWORD)" : pass}  — ${roles.join(", ")}`);
   } catch (e) {
     await c.query("ROLLBACK");
     throw e;
