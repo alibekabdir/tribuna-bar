@@ -261,6 +261,7 @@ async function main() {
     ...rows.map((r) => `- ${r.level === "error" ? "❌" : "⚠️"} **${r.rule}**, экран «${r.step}»: ${r.text}\n  Устройства: ${r.devices.join(", ")}`)].join("\n");
   fs.writeFileSync(path.join(OUT, "report.md"), md + "\n");
   fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ url: URL_, webkit: !!safari, devices: list.map((d) => d.name), findings: rows }, null, 2));
+  console.log(fs.readFileSync(path.join(OUT, "report.md"), "utf8"));
   console.log(`\n${safari ? "WebKit: да" : "WebKit: НЕТ, iOS только по размерам"}. Ошибок: ${errors.length}, замечаний: ${rows.length - errors.length}. Отчёт: ${path.join(OUT, "report.md")}`);
   process.exitCode = errors.length ? 1 : 0;
 }
