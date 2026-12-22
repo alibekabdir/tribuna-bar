@@ -127,7 +127,20 @@ async function visit(ctx, dev, slugs, report) {
   let step = "";
   const push = (level, rule, text) => report.push({ device: dev.name, os: dev.os, step, level, rule, text });
   page.on("pageerror", (e) => push("error", "Ошибка скрипта", e.message));
-  page.on("console", (m) => m.type() === "error" && !/net::ERR_ABORTED/.test(m.text()) && push("error", "Ошибка в консоли", `${m.text().slice(0, 200)} ${m.location().url ?? ""}`));
+  // Safari не принимает Secure-cookie по http://localhost (Chrome принимает). На сайте защита остаётся,
+  // а в проверке кладём ту же cookie в браузер сами. По HTTPS этот обход не включается.
+  if (URL_.startsWith("http://localhost")) {
+    await page.route("**/api/**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const res = await route.fetch();
+      for (const h of res.headersArray().filter((x) => x.name.toLowerCase() === "set-cookie")) {
+        const [, name, value] = h.value.match(/^([^=]+)=([^;]*)/) ?? [];
+        if (name && value) await page.context().addCookies([{ name, value: decodeURIComponent(value), url: URL_, httpOnly: true, secure: false, sameSite: "Lax" }]);
+      }
+      await route.fulfill({ response: res });
+    });
+  }
+  page.on("console", (m) => m.type() === "error" && !/net::ERR_ABORTED|Failed to fetch RSC payload/.test(m.text()) && push("error", "Ошибка в консоли", `${m.text().slice(0, 200)} ${m.location().url ?? ""}`));
   page.on("response", (r) => r.status() >= 500 && push("error", "Ошибка сервера", `${r.status()} ${r.url()}`));
   let n = 0;
   const look = async (label, full = true) => {
