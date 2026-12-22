@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["pg"],
+  async redirects() {
+    return [
+      { source: "/route", destination: "/address", permanent: false },
+      { source: "/t/:slug", destination: "/afisha", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

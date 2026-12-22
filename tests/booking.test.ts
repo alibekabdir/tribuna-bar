@@ -12,7 +12,11 @@ import {
   getAvailability,
   addToWaitlist,
   cancelEvent,
+  getGuestBookings,
+  releaseNoShows,
 } from "@/lib/booking";
+import { createOrder, getOwnOrder } from "@/lib/orders";
+import { dayWords } from "@/lib/format";
 import { AppError } from "@/lib/errors";
 import { saveSettings } from "@/lib/settings";
 
@@ -41,7 +45,7 @@ describe("удержание и бронь", () => {
   it("гость бронирует два места: удержание → подтверждение → одна бронь на оба места", async () => {
     const ev = await eventId("demo-kairat-astana");
     const s1 = await seat(2, 5);
-    const s2 = await seat(2, 6);
+    const s2 = await seat(2, 1);
     const hold = await createHold({ eventId: ev, seatIds: [s1, s2], guests: 2, ownerKey: "guest-a" });
     expect(new Date(hold.expiresAt).getTime() - new Date(hold.serverNow).getTime()).toBeCloseTo(5 * 60e3, -3);
     expect(await statusOf(ev, s1, "guest-a")).toBe("held");
@@ -58,7 +62,7 @@ describe("удержание и бронь", () => {
 
   it("два гостя одновременно берут последнее место — удержание получает только один", async () => {
     const ev = await eventId("demo-kairat-astana");
-    const s = await seat(4, 12);
+    const s = await seat(4, 4);
     const results = await Promise.allSettled(
       Array.from({ length: 8 }, (_, i) => createHold({ eventId: ev, seatIds: [s], guests: 1, ownerKey: `racer-${i}` })),
     );
@@ -128,8 +132,8 @@ describe("удержание и бронь", () => {
   it("число мест должно совпадать с числом гостей и не превышать лимит группы", async () => {
     const ev = await eventId("demo-kairat-astana");
     await expectError(createHold({ eventId: ev, seatIds: [await seat(1, 1)], guests: 2, ownerKey: "g" }), 400);
-    const many = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => seat(3, n)));
-    await expectError(createHold({ eventId: ev, seatIds: many, guests: 9, ownerKey: "g" }), 400);
+    const many = await Promise.all([1, 2, 3, 4, 5].flatMap((n) => [seat(5, n), seat(6, n)]));
+    await expectError(createHold({ eventId: ev, seatIds: many, guests: 10, ownerKey: "g" }), 400);
   });
 
   it("отмена гостем сразу возвращает места в продажу", async () => {
@@ -147,7 +151,7 @@ describe("удержание и бронь", () => {
   it("ручной режим: заявка в статусе pending удерживает места", async () => {
     await saveSettings({ confirmationMode: "manual" });
     const ev = await eventId("demo-kairat-astana");
-    const s = await seat(1, 6);
+    const s = await seat(1, 5);
     const hold = await createHold({ eventId: ev, seatIds: [s], guests: 1, ownerKey: "g" });
     const b = await confirmHold({ holdId: hold.holdId, ownerKey: "g", contact, idempotencyKey: "manual-key-1" });
     expect(b.status).toBe("pending");
@@ -245,7 +249,7 @@ describe("администратор", () => {
     const row2 = (await q<{ id: number }>(`SELECT s.id FROM seats s JOIN hall_rows r ON r.id=s.row_id WHERE r.number=2`)).map((r) => r.id);
     const res = await blockSeats(ev, row2, "Корпоратив", staff);
     expect(res.skipped).toHaveLength(2);
-    expect(res.blocked).toHaveLength(8);
+    expect(res.blocked).toHaveLength(3);
     const bk = await staffCreateBooking({ eventId: ev, seatIds: [await seat(3, 1)], contact, channel: "walk_in", actor: staff });
     await setBookingStatus(bk.id, "no_show", staff);
     expect(await statusOf(ev, await seat(3, 1))).toBe("free");
@@ -270,5 +274,55 @@ describe("администратор", () => {
     const free = await eventId("demo-ao-final");
     const err = await expectError(createHold({ eventId: free, seatIds: [await seat(1, 1)], guests: 1, ownerKey: "g" }), 409);
     expect(err.code).toBe("free_seating");
+  });
+});
+
+describe("ТЗ от 14.12.2026", () => {
+  it("после брони в очередь WhatsApp ставится подтверждение, после второй — приглашение в рассылку", async () => {
+    const ev = await eventId("demo-kairat-astana");
+    const next = await eventId("demo-navi-spirit");
+    const book = (e: number, s: number) => staffCreateBooking({ eventId: e, seatIds: [s], contact, channel: "phone", actor: staff });
+    const first = await book(ev, await seat(5, 1));
+    const m = await q<{ kind: string; body: string }>(`SELECT kind, body FROM messages WHERE booking_id = $1`, [first.id]);
+    expect(m.map((x) => x.kind)).toEqual(["confirm"]);
+    expect(m[0].body).toContain("Трибуна, ряд 5, место 1");
+    const second = await book(next, await seat(31, 6));
+    expect(await q(`SELECT 1 FROM messages WHERE booking_id = $1 AND kind = 'subscribe'`, [second.id])).toHaveLength(1);
+    await setBookingStatus(first.id, "arrived", staff);
+    const f = await q1<{ later: boolean }>(`SELECT send_after > (SELECT seating_end FROM events WHERE id = $2) AS later FROM messages WHERE booking_id = $1 AND kind = 'followup'`, [first.id, ev]);
+    expect(f!.later).toBe(true);
+  });
+
+  it("заказ: цена и обслуживание 10% считаются на сервере, повтор не создаёт второй заказ, стоп-лист отклоняется", async () => {
+    const beer = (await q1<{ id: number }>(`SELECT id FROM menu_items WHERE name = 'Tribuna beer'`))!.id;
+    const args = { seatId: await seat(2, 1), items: [{ id: beer, option: 1, qty: 2 }], owner: "g", idempotencyKey: "order-key-1", guest: null };
+    const [a, b] = await Promise.all([createOrder(args), createOrder(args)]);
+    expect(a.id).toBe(b.id);
+    const o = await getOwnOrder(a.id, "g");
+    expect(o).toMatchObject({ subtotal: 750000, service: 75000, total: 825000, seat: "Трибуна, ряд 2, место 1" });
+    expect(await getOwnOrder(a.id, "чужой")).toBeNull();
+    await q(`UPDATE menu_items SET available = false WHERE id = $1`, [beer]);
+    await expectError(createOrder({ ...args, idempotencyKey: "order-key-2" }), 409);
+  });
+
+  it("после начала матча места непришедших освобождаются, пришедшие остаются", async () => {
+    const ev = await eventId("demo-kairat-astana");
+    await expectError(releaseNoShows(ev, staff), 409);
+    const here = await staffCreateBooking({ eventId: ev, seatIds: [await seat(5, 1)], contact, channel: "phone", actor: staff, status: "arrived" });
+    await q(`UPDATE events SET starts_at = now() - interval '5 min' WHERE id = $1`, [ev]);
+    expect((await releaseNoShows(ev, staff)).released).toBe(1);
+    expect(await statusOf(ev, await seat(2, 3))).toBe("free");
+    expect(await q(`SELECT 1 FROM seat_claims WHERE booking_id = $1`, [here.id])).toHaveLength(1);
+  });
+
+  it("«Мои брони» открываются только при совпадении имени и телефона", async () => {
+    await staffCreateBooking({ eventId: await eventId("demo-navi-spirit"), seatIds: [await seat(5, 1)], contact, channel: "phone", actor: staff });
+    expect(await getGuestBookings({ name: "алибек", phone: "+77011234567" })).toHaveLength(1);
+    expect(await getGuestBookings({ name: "Другой", phone: "+77011234567" })).toHaveLength(0);
+  });
+
+  it("ночной матч подписан двумя днями недели", () => {
+    expect(dayWords(new Date("2027-01-21T01:00:00+05:00"))).toBe("ночь со среды на четверг");
+    expect(dayWords(new Date("2027-01-23T22:30:00+05:00"))).toBe("суббота");
   });
 });

@@ -2,6 +2,8 @@ import { z } from "zod";
 import { confirmHold } from "@/lib/booking";
 import { badRequest } from "@/lib/errors";
 import { guestKeys, route, readJson } from "@/lib/http";
+import { signInGuest } from "@/lib/guest";
+import { normalizePhone } from "@/lib/format";
 
 const Body = z.object({
   holdId: z.string().uuid(),
@@ -17,9 +19,9 @@ export async function POST(req: Request) {
     const raw = await readJson<Record<string, unknown>>(req);
     if (raw.consent !== true) throw badRequest("Нужно согласие на обработку данных");
     const parsed = Body.safeParse(raw);
-    if (!parsed.success) throw badRequest("Проверьте имя и телефон");
+    if (!parsed.success) throw badRequest("Проверь имя и телефон");
     const { owner, visitor, source } = await guestKeys();
-    if (!owner) throw badRequest("Включите cookie в браузере");
+    if (!owner) throw badRequest("Включи cookie в браузере");
     const b = await confirmHold({
       holdId: parsed.data.holdId,
       ownerKey: owner,
@@ -28,6 +30,8 @@ export async function POST(req: Request) {
       source,
       visitor,
     });
+    // Имя и телефон запоминаются: при следующих бронях подставятся сами, а «Мои брони» откроются без входа
+    await signInGuest({ name: parsed.data.name.trim(), phone: normalizePhone(parsed.data.phone)! });
     return { code: b.code, token: b.token, status: b.status };
   });
 }

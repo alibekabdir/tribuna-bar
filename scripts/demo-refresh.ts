@@ -1,6 +1,6 @@
 import "./env";
 import { Pool } from "pg";
-import { seed } from "./seed";
+import { seed, SEED_VERSION } from "./seed";
 
 /**
  * Для демо-стенда: если база пустая или демо-матчи почти все прошли — загружает
@@ -19,7 +19,8 @@ async function main() {
          FROM events`,
     );
     const { total, upcoming } = r.rows[0];
-    if (total > 0 && upcoming >= 4) {
+    const v = await pool.query<{ value: string }>(`SELECT value FROM settings WHERE key = 'demoSeedVersion'`);
+    if (total > 0 && upcoming >= 4 && v.rows[0]?.value === SEED_VERSION) {
       console.log(`demo:refresh — актуально (впереди матчей: ${upcoming})`);
       return;
     }

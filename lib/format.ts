@@ -66,30 +66,7 @@ export function guestsLabel(n: number) {
   return `${n} ${plural(n, "гость", "гостя", "гостей")}`;
 }
 
-/** «Ряд 2 · места 5 и 6» */
-export function seatsLabel(seats: { row: number; number: number }[]) {
-  if (seats.length === 0) return "";
-  const byRow = new Map<number, number[]>();
-  for (const s of [...seats].sort((a, b) => a.row - b.row || a.number - b.number)) {
-    byRow.set(s.row, [...(byRow.get(s.row) ?? []), s.number]);
-  }
-  return [...byRow.entries()]
-    .map(([row, nums]) => {
-      const list = nums.length === 1 ? String(nums[0]) : nums.slice(0, -1).join(", ") + " и " + nums[nums.length - 1];
-      return `Ряд ${row} · ${nums.length === 1 ? "место" : "места"} ${list}`;
-    })
-    .join("; ");
-}
-
-export const SPORTS: Record<string, string> = {
-  football: "Футбол",
-  basketball: "Баскетбол",
-  tennis: "Теннис",
-  esports: "Киберспорт",
-  mma: "Единоборства",
-  hockey: "Хоккей",
-  other: "Другое",
-};
+export { SPORTS } from "./sports";
 
 /** Нормализует телефон: оставляет + и цифры. Казахстанские 8XXXXXXXXXX → +7XXXXXXXXXX. */
 export function normalizePhone(raw: string): string | null {
@@ -114,4 +91,40 @@ export function addDaysYmd(ymd: string, days: number) {
   const [y, m, d] = ymd.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + days));
   return t.toISOString().slice(0, 10);
+}
+
+// ---- Дата события словами, раздел 4 ТЗ: «ночь со среды на четверг»
+const DAY = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
+const FROM = ["с воскресенья", "с понедельника", "со вторника", "со среды", "с четверга", "с пятницы", "с субботы"];
+const TO = ["на воскресенье", "на понедельник", "на вторник", "на среду", "на четверг", "на пятницу", "на субботу"];
+
+export function dayWords(d: Date | string) {
+  const w = new Date(toDate(d).getTime() + TZ_OFFSET_HOURS * 3600e3).getUTCDay();
+  return isNight(d) ? `ночь ${FROM[(w + 6) % 7]} ${TO[w]}` : DAY[w];
+}
+
+/** Части даты события. Если время ещё неизвестно — только дата и день недели. */
+export function eventWhen(e: { starts_at: Date | string; time_known: boolean }) {
+  return { date: fmtDate(e.starts_at), time: e.time_known ? fmtTime(e.starts_at) : null, day: dayWords(e.starts_at) };
+}
+export function eventWhenLine(e: { starts_at: Date | string; time_known: boolean }) {
+  const w = eventWhen(e);
+  return [w.date, w.time, w.day].filter(Boolean).join(", ");
+}
+
+/** «+7 701 123 45 67» */
+export function prettyPhone(p: string) {
+  const m = /^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/.exec(p);
+  return m ? `+7 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : p;
+}
+
+/** Список мест построчно: «Трибуна, ряд 2, места 4 и 5» */
+export function seatLines(seats: { label: string; number: number }[]) {
+  const by = new Map<string, number[]>();
+  for (const s of seats) by.set(s.label, [...(by.get(s.label) ?? []), s.number]);
+  return [...by].map(([label, n]) => {
+    n.sort((a, b) => a - b);
+    const list = n.length === 1 ? String(n[0]) : `${n.slice(0, -1).join(", ")} и ${n[n.length - 1]}`;
+    return `${label}, ${n.length === 1 ? "место" : "места"} ${list}`;
+  });
 }

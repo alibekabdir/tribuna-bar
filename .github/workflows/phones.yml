@@ -1,0 +1,57 @@
+# Автоматическая проверка на телефонах при каждом пуше: iPhone — движком Safari (WebKit), Android — Chromium.
+# Отчёт и снимки экранов: вкладка Actions → запуск → Artifacts → device-report.
+name: Телефоны
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phones-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  devices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: tribuna
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci@localhost:5432/tribuna
+      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/tribuna_test
+      ALLOW_DEMO_SEED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: psql "$DATABASE_URL" -c "create database tribuna_test" && npm test
+      - run: npm run build && npm run db:migrate && npm run db:seed
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Проверка на телефонах
+        run: |
+          npm start > next.log 2>&1 &
+          npx --yes wait-on -t 60000 http-get://localhost:3000/api/health || { cat next.log; exit 1; }
+          npm run devices
+        env:
+          ADMIN_LOGIN: admin
+          ADMIN_PASSWORD: admin12345 # демо-вход базы, созданной только для этой проверки
+      - if: always()
+        run: cat device-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-report
+          path: device-report
+          retention-days: 14

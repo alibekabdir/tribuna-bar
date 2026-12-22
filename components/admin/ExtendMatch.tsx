@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminApi, isoToLocalInput, localInputToIso } from "./api";
 
-type Conflict = { row: number; number: number; other_event: string; booking_code: string | null; name: string | null; phone: string | null; kind: string };
+type Conflict = { label: string; number: number; other_event: string; booking_code: string | null; name: string | null; phone: string | null; kind: string };
 
 /** Продление матча: меняем время окончания посадки; при конфликте показываем затронутые брони. */
 export function ExtendMatch({ eventId, seatingEnd }: { eventId: number; seatingEnd: string }) {
@@ -53,7 +53,7 @@ export function ExtendMatch({ eventId, seatingEnd }: { eventId: number; seatingE
           <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
             {conflicts.map((c, i) => (
               <li key={i}>
-                Ряд {c.row}, место {c.number} — «{c.other_event}»:{" "}
+                {c.label}, место {c.number} — «{c.other_event}»:{" "}
                 {c.kind === "booking" ? (
                   <>
                     {c.name}, {c.phone} ({c.booking_code})

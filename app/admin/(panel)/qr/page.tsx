@@ -9,8 +9,8 @@ export default async function QrPage() {
   if (!hasRole((await currentStaff())!, "hall_admin", "marketer")) redirect("/admin");
   // На Render адрес сайта приходит в RENDER_EXTERNAL_URL
   const base = (process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
-  const seats = await q<{ id: number; row: number; number: number; qr_code: string }>(
-    `SELECT s.id, r.number AS row, s.number, s.qr_code FROM seats s JOIN hall_rows r ON r.id = s.row_id WHERE s.active ORDER BY r.number, s.number`,
+  const seats = await q<{ id: number; label: string; number: number; qr_code: string }>(
+    `SELECT s.id, r.label, s.number, s.qr_code FROM seats s JOIN hall_rows r ON r.id = s.row_id WHERE s.active ORDER BY r.number, s.number`,
   );
   const cards = await Promise.all(
     seats.map(async (s) => ({ ...s, url: `${base}/s/${s.qr_code}`, svg: await QRCode.toString(`${base}/s/${s.qr_code}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) })),
@@ -34,8 +34,8 @@ export default async function QrPage() {
         {cards.map((c) => (
           <div key={c.id} className="qr-card">
             <div dangerouslySetInnerHTML={{ __html: c.svg }} />
-            <b>Ряд {c.row} · место {c.number}</b>
-            <small>Меню · {c.qr_code}</small>
+            <b>{c.label}, место {c.number}</b>
+            <small>Меню и заказ · {c.qr_code}</small>
           </div>
         ))}
       </div>

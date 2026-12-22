@@ -21,6 +21,10 @@ const Body = z.discriminatedUnion("type", [
     available: z.boolean(),
     visible: z.boolean(),
     sort_order: z.number().int(),
+    group_name: z.string().max(60).nullable(),
+    base_name: z.string().max(60).nullable(),
+    recommended: z.boolean(),
+    spicy: z.boolean(),
   }),
   z.object({ type: z.literal("stop"), id: z.number().int(), available: z.boolean() }),
 ]);
@@ -43,14 +47,14 @@ export async function POST(req: Request) {
       await audit(undefined, actor, "menu.category", "menu_category", row!.id, { name: d.name });
       return { id: row!.id };
     }
-    const vals = [d.category_id, d.name, d.composition, d.portion, d.price, d.photo_url, JSON.stringify(d.variants), d.available, d.visible, d.sort_order];
+    const vals = [d.category_id, d.name, d.composition, d.portion, d.price, d.photo_url, JSON.stringify(d.variants), d.available, d.visible, d.sort_order, d.group_name, d.base_name, d.recommended, d.spicy];
     const row = d.id
       ? await q1<{ id: number }>(
-          `UPDATE menu_items SET category_id=$2, name=$3, composition=$4, portion=$5, price=$6, photo_url=$7, variants=$8, available=$9, visible=$10, sort_order=$11 WHERE id=$1 RETURNING id`,
+          `UPDATE menu_items SET category_id=$2, name=$3, composition=$4, portion=$5, price=$6, photo_url=$7, variants=$8, available=$9, visible=$10, sort_order=$11, group_name=$12, base_name=$13, recommended=$14, spicy=$15 WHERE id=$1 RETURNING id`,
           [d.id, ...vals],
         )
       : await q1<{ id: number }>(
-          `INSERT INTO menu_items (category_id, name, composition, portion, price, photo_url, variants, available, visible, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+          `INSERT INTO menu_items (category_id, name, composition, portion, price, photo_url, variants, available, visible, sort_order, group_name, base_name, recommended, spicy) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
           vals,
         );
     await audit(undefined, actor, "menu.item", "menu_item", row!.id, { name: d.name, price: d.price });

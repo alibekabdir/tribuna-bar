@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SPORTS } from "@/lib/sports";
 import { adminApi, isoToLocalInput, localInputToIso, uploadImage } from "./api";
 
 export type EventFormValue = {
@@ -27,17 +28,11 @@ export type EventFormValue = {
   status_note: string | null;
   poster_url: string | null;
   sort_order: number;
+  description: string | null;
+  time_known: boolean;
+  game_enabled: boolean;
 };
 
-const SPORTS: Record<string, string> = {
-  football: "Футбол",
-  basketball: "Баскетбол",
-  tennis: "Теннис",
-  esports: "Киберспорт",
-  mma: "Единоборства",
-  hockey: "Хоккей",
-  other: "Другое",
-};
 
 const TR: Record<string, string> = { а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"h",ц:"c",ч:"ch",ш:"sh",щ:"sch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya",ә:"a",ғ:"g",қ:"k",ң:"n",ө:"o",ұ:"u",ү:"u",һ:"h",і:"i" };
 function slugify(title: string, startsLocal: string) {
@@ -78,6 +73,9 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
         status_note: "",
         poster_url: null,
         sort_order: 0,
+        description: "",
+        time_known: true,
+        game_enabled: false,
       }),
       kick,
       before: initial ? Math.round((new Date(initial.starts_at).getTime() - new Date(initial.seating_start).getTime()) / 60e3) : 45,
@@ -87,7 +85,7 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
     };
   });
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [conflicts, setConflicts] = useState<{ row: number; number: number; other_event: string; name: string | null; phone: string | null; booking_code: string | null }[] | null>(null);
+  const [conflicts, setConflicts] = useState<{ label: string; number: number; other_event: string; name: string | null; phone: string | null; booking_code: string | null }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [postpone, setPostpone] = useState(false);
   const [cancelNote, setCancelNote] = useState<string | null>(null);
@@ -130,6 +128,9 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
       status_note: v.status_note || null,
       poster_url: v.poster_url,
       sort_order: Number(v.sort_order) || 0,
+      description: v.description || null,
+      time_known: v.time_known,
+      game_enabled: v.game_enabled,
     };
   };
 
@@ -201,9 +202,10 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
               </option>
             ))}
           </select>,
-          "Матчи одного турнира объединяются в одну карточку афиши",
+          "Обложка турнира подставится, если у события нет своей",
         )}
         {field("Стадия / тур", <input value={v.stage ?? ""} onChange={(e) => set("stage", e.target.value)} placeholder="1/4 финала" />)}
+        {field("Описание для гостей", <textarea value={v.description ?? ""} onChange={(e) => set("description", e.target.value)} placeholder="Пара предложений о событии" />, undefined, true)}
         {field("Экран", <input value={v.screen} onChange={(e) => set("screen", e.target.value)} />)}
       </div>
 
@@ -214,6 +216,20 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
           "Окончание посадки (время Астаны)",
           <input type="datetime-local" value={v.endLocal} onChange={(e) => set("endLocal", e.target.value)} required />,
           "До этого времени место занято за гостем. Учитывайте овертайм.",
+        )}
+        {field(
+          "Время начала",
+          <select value={v.time_known ? "1" : "0"} onChange={(e) => set("time_known", e.target.value === "1")}>
+            <option value="1">Известно, показываем</option>
+            <option value="0">Ещё не известно: только дата и день недели</option>
+          </select>,
+        )}
+        {field(
+          "Игра «Угадай счёт»",
+          <select value={v.game_enabled ? "1" : "0"} onChange={(e) => set("game_enabled", e.target.value === "1")}>
+            <option value="0">Выключена</option>
+            <option value="1">Включена (нужны два участника)</option>
+          </select>,
         )}
         {field(
           "Звук",
@@ -239,9 +255,9 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
             <option value="0">Закрыта</option>
           </select>,
         )}
-        {field("Депозит за место, ₸ (0 — без суммы)", <input type="number" min={0} step={100} value={v.priceTenge} onChange={(e) => set("priceTenge", Number(e.target.value))} />)}
+        {field("Депозит на 1 персону, ₸ (0 — без депозита)", <input type="number" min={0} step={100} value={v.priceTenge} onChange={(e) => set("priceTenge", Number(e.target.value))} />)}
         {field("Порядок на афише", <input type="number" value={v.sort_order} onChange={(e) => set("sort_order", Number(e.target.value))} />, "Меньше — левее. При равенстве — по времени")}
-        {field("Условия брони (видны перед подтверждением)", <textarea value={v.conditions ?? ""} onChange={(e) => set("conditions", e.target.value)} />, undefined, true)}
+        {field("Условия брони (для команды)", <textarea value={v.conditions ?? ""} onChange={(e) => set("conditions", e.target.value)} />, undefined, true)}
         {field("Правила входа", <textarea value={v.entry_rules ?? ""} onChange={(e) => set("entry_rules", e.target.value)} />, undefined, true)}
       </div>
 
@@ -299,7 +315,7 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
           <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
             {conflicts.map((c, i) => (
               <li key={i}>
-                Ряд {c.row}, место {c.number} — «{c.other_event}» {c.name ? `— ${c.name}, ${c.phone} (${c.booking_code})` : ""}
+                {c.label}, место {c.number} — «{c.other_event}» {c.name ? `— ${c.name}, ${c.phone} (${c.booking_code})` : ""}
               </li>
             ))}
           </ul>
@@ -335,7 +351,9 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
 function UtmBuilder({ slug }: { slug: string }) {
   const [src, setSrc] = useState("instagram");
   const [campaign, setCampaign] = useState(slug);
-  const url = typeof window !== "undefined" ? `${window.location.origin}/events/${slug}?utm_source=${encodeURIComponent(src)}&utm_medium=social&utm_campaign=${encodeURIComponent(campaign)}` : "";
+  const [origin, setOrigin] = useState(""); // адрес сайта известен только в браузере
+  useEffect(() => setOrigin(window.location.origin), []);
+  const url = origin ? `${origin}/events/${slug}?utm_source=${encodeURIComponent(src)}&utm_medium=social&utm_campaign=${encodeURIComponent(campaign)}` : "";
   return (
     <div className="card stack">
       <strong>Ссылка для сторис и рекламы</strong>

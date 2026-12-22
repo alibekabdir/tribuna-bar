@@ -5,6 +5,8 @@ import { audit } from "@/lib/audit";
 import { hasRole, staffActor } from "@/lib/auth";
 import { badRequest, forbidden } from "@/lib/errors";
 
+const mapLink = z.string().max(500).regex(/^https:\/\//, "Ссылка на карту должна начинаться с https://");
+
 const Body = z
   .object({
     barName: z.string().max(60),
@@ -17,18 +19,22 @@ const Body = z
     phone: z.string().max(30),
     whatsapp: z.string().regex(/^\d{0,15}$/, "WhatsApp: только цифры номера"),
     instagram: z.string().regex(/^[A-Za-z0-9._]{0,30}$/, "Instagram: логин без @"),
-    twoGisUrl: z.string().max(500),
+    scheduleNote: z.string().max(200),
+    twoGisUrl: mapLink,
+    yandexUrl: mapLink,
+    googleUrl: mapLink,
     parking: z.string().max(500),
-    routeSteps: z.array(z.object({ text: z.string().max(300), photo: z.string().max(300).optional() })).max(10),
-    entrancePhoto: z.string().max(300).optional(),
-    hallPhotos: z.array(z.string().max(300)).max(12),
+    mapPhoto: z.string().max(300),
+    parkingPhoto: z.string().max(500),
+    zonePhotos: z.object({ trib: z.string().max(300), f1: z.string().max(300), f2: z.string().max(300) }),
+    servicePercent: z.number().int().min(0).max(30),
+    ordersEnabled: z.boolean(),
     manualReplyNote: z.string().max(300),
-    rulesText: z.string().max(4000),
     privacyText: z.string().max(4000),
   })
   .partial();
 
-const BOOKING_KEYS = ["confirmationMode", "holdMinutes", "maxGroup"];
+const BOOKING_KEYS = ["confirmationMode", "holdMinutes", "maxGroup", "servicePercent", "ordersEnabled"];
 
 export async function PATCH(req: Request) {
   return adminRoute(["marketer"], async (u) => {

@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     if (!parsed.success) throw badRequest("Неверные данные");
     eventId = parsed.data.eventId;
     const { owner, visitor, source } = await guestKeys();
-    if (!owner) throw new AppError(400, "no_cookie", "Включите cookie в браузере, чтобы забронировать места");
+    if (!owner) throw new AppError(400, "no_cookie", "Включи cookie в браузере, чтобы забронировать");
     const hold = await createHold({ ...parsed.data, ownerKey: owner });
     await track(undefined, { eventId, type: "hold", visitor, source, qty: parsed.data.seatIds.length });
     return json(hold);

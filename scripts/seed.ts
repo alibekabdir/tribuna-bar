@@ -1,9 +1,9 @@
 import "./env";
-import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import bcrypt from "bcryptjs";
+import { onBooked } from "../lib/messages";
+import { DEMO_MENU } from "./demo-menu";
 
 /**
  * Демонстрационные данные для тестового стенда.
@@ -11,93 +11,45 @@ import bcrypt from "bcryptjs";
  * Не запускать на рабочей базе: скрипт требует ALLOW_DEMO_SEED=1.
  */
 
-// ---- Геометрия демо-зала (замените на фактический план бара) -----------------
-// Схема — вид сверху, экран сверху. Нумерация мест слева направо, если смотреть на экран.
-export const DEMO_ROWS = [
-  { number: 1, seats: 10, aisleAfter: 5 },
-  { number: 2, seats: 10, aisleAfter: 5 },
-  { number: 3, seats: 12, aisleAfter: 6 },
-  { number: 4, seats: 12, aisleAfter: 6 },
-];
+/** Меняется при каждом изменении состава демоданных: стенд перезагрузит их при старте. */
+export const SEED_VERSION = "2026-12-22";
+
+// ---- Зал по ТЗ от 14.12.2026: 53 места в трёх зонах ---------------------------
+// Координаты — план для схемы администратора. Точное расположение мест нужно
+// согласовать с руководством бара (раздел 5 ТЗ).
 const SCHEME_W = 1000;
-const SCHEME_H = 720;
-const SEAT_GAP = 66;
-const AISLE = 70;
+const SCHEME_H = 840;
+type Row = { number: number; zone: "trib" | "f1" | "f2"; label: string; short: string; seats: { n: number; x: number; y: number; d: number; note: string }[] };
 
-function schemeLayout() {
-  const seats: { row: number; number: number; block: number; x: number; y: number }[] = [];
-  DEMO_ROWS.forEach((r, ri) => {
-    const width = (r.seats - 1) * SEAT_GAP + AISLE;
-    const x0 = (SCHEME_W - width) / 2;
-    const y = 230 + ri * 110;
-    for (let n = 1; n <= r.seats; n++) {
-      const block = n > r.aisleAfter ? 2 : 1;
-      const x = x0 + (n - 1) * SEAT_GAP + (block === 2 ? AISLE : 0);
-      seats.push({ row: r.number, number: n, block, x, y });
-    }
+export function hallPlan(): Row[] {
+  const rows: Row[] = [];
+  for (let r = 1; r <= 6; r++)
+    rows.push({
+      number: r, zone: "trib", label: `Трибуна, ряд ${r}`, short: String(r),
+      seats: [1, 2, 3, 4, 5].map((n) => ({
+        n, x: 520 + (n - 1) * 90, y: 270 + (r - 1) * 88, d: 3 + r,
+        note: (n === 1 ? "Слева стена с экранами. " : n === 5 ? "Справа проход. " : "Середина ряда. ") + "Перед местом столик во всю длину ряда." +
+          (r === 6 ? " Верхний ряд: обзор поверх всего зала." : r === 1 ? " Первый ряд: перед тобой только столы." : ""),
+      })),
+    });
+  for (let t = 1; t <= 3; t++)
+    rows.push({
+      number: 10 + t, zone: "f1", label: `Стол ${t}`, short: `С${t}`,
+      seats: [1, 2].map((n) => ({ n, x: 505 + (t - 1) * 165 + (n - 1) * 62, y: 160, d: 2.5, note: "Ближе всех к экрану, перед трибуной. Стол на двоих." })),
+    });
+  rows.push({
+    number: 21, zone: "f1", label: "Барная стойка, 1 этаж", short: "Бар",
+    seats: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ n, x: 385, y: 230 + (n - 1) * 78, d: 3 + Math.ceil(n * 0.75), note: "Барная стойка у стены сбоку от трибуны. Напротив места свой небольшой экран." })),
   });
-  return seats;
-}
-
-// ---- Макет «фото трибуны от экрана» -------------------------------------------
-// С экрана гость смотрит на трибуну лицом к лицу, поэтому место 1 (слева для гостя)
-// на снимке оказывается справа. Ряд 1 ближе к экрану — он внизу и крупнее.
-const PHOTO_W = 1600;
-const PHOTO_H = 1000;
-
-function photoLayout() {
-  const out: { row: number; number: number; x: number; y: number; scale: number }[] = [];
-  DEMO_ROWS.forEach((r, ri) => {
-    const depth = ri; // 0 — ближний ряд
-    const scale = 1 - depth * 0.14;
-    const y = 800 - depth * 165;
-    const gap = 108 * scale;
-    const aisle = 120 * scale;
-    const width = (r.seats - 1) * gap + aisle;
-    const x0 = (PHOTO_W - width) / 2;
-    for (let n = 1; n <= r.seats; n++) {
-      const block = n > r.aisleAfter ? 2 : 1;
-      const xLeft = x0 + (n - 1) * gap + (block === 2 ? aisle : 0);
-      const x = PHOTO_W - xLeft; // зеркально
-      out.push({ row: r.number, number: n, x, y, scale });
-    }
+  rows.push({
+    number: 31, zone: "f2", label: "Балкон, 2 этаж", short: "Балк.",
+    seats: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) =>
+      n > 5
+        ? { n, x: 70 + (n - 6) * 66, y: 270, d: 5, note: "У перил лицом к экрану, вид сверху. Бар за спиной." }
+        : { n, x: 268, y: 270 + n * 78, d: 6 + n * 0.5, note: "У перил вдоль трибуны, вид сверху и под углом. Рядом бар второго этажа." },
+    ),
   });
-  return out;
-}
-
-function mockPhotoSvg() {
-  const seats = photoLayout();
-  const chairs = seats
-    .sort((a, b) => a.y - b.y)
-    .map((s) => {
-      const w = 84 * s.scale;
-      const h = 92 * s.scale;
-      return `<g transform="translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})">
-  <rect x="${-w / 2}" y="${-h * 0.95}" width="${w}" height="${h * 0.7}" rx="${10 * s.scale}" fill="#2c4a3b" stroke="#16261e" stroke-width="3"/>
-  <rect x="${-w / 2 - 4}" y="${-h * 0.3}" width="${w + 8}" height="${h * 0.42}" rx="${8 * s.scale}" fill="#335a47" stroke="#16261e" stroke-width="3"/>
-</g>`;
-    })
-    .join("\n");
-  const steps = DEMO_ROWS.map((_, ri) => {
-    const y = 800 - ri * 165 + 40 * (1 - ri * 0.14);
-    return `<rect x="0" y="${y.toFixed(0)}" width="${PHOTO_W}" height="${(160 - ri * 18).toFixed(0)}" fill="${["#3a3d40", "#34373a", "#2f3134", "#2a2c2f"][ri]}"/>`;
-  })
-    .reverse()
-    .join("\n");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PHOTO_W} ${PHOTO_H}" width="${PHOTO_W}" height="${PHOTO_H}">
-<defs>
-  <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1d1f"/><stop offset="1" stop-color="#26292b"/></linearGradient>
-  <radialGradient id="glow" cx="0.5" cy="1.1" r="0.9"><stop offset="0" stop-color="#4f8a6b" stop-opacity="0.35"/><stop offset="1" stop-color="#4f8a6b" stop-opacity="0"/></radialGradient>
-</defs>
-<rect width="${PHOTO_W}" height="${PHOTO_H}" fill="url(#wall)"/>
-${steps}
-<rect width="${PHOTO_W}" height="${PHOTO_H}" fill="url(#glow)"/>
-<rect x="60" y="300" width="70" height="520" fill="#202224"/>
-<text x="95" y="560" fill="#6f7a74" font-family="Arial" font-size="28" transform="rotate(-90 95 560)" text-anchor="middle">ПРОХОД / ВХОД</text>
-${chairs}
-<rect x="380" y="34" width="840" height="74" rx="10" fill="#000" fill-opacity="0.55"/>
-<text x="800" y="84" fill="#f2c94c" font-family="Arial" font-weight="700" font-size="34" text-anchor="middle">МАКЕТ · замените на фото трибуны со стороны экрана</text>
-</svg>`;
+  return rows;
 }
 
 function qr() {
@@ -106,58 +58,25 @@ function qr() {
 
 async function seed(c: PoolClient) {
   // Очистка только демо-сущностей и справочников стенда
-  await c.query(`TRUNCATE seat_claims, holds, booking_seats, bookings, waitlist, analytics_events, audit_log RESTART IDENTITY CASCADE`);
+  await c.query(`TRUNCATE order_items, orders, predictions, messages, subscribers, guest_sessions, seat_claims, holds, booking_seats, bookings, waitlist, analytics_events, audit_log RESTART IDENTITY CASCADE`);
   await c.query(`TRUNCATE events, tournaments, seat_markers, hall_photos, seats, hall_rows, halls, menu_items, menu_categories RESTART IDENTITY CASCADE`);
 
   const layout = {
-    screen: { x: 220, y: 40, w: 560, h: 46, label: "ЭКРАН" },
-    aisles: [{ x: 466, y: 180, w: 70, h: 440, label: "проход" }],
-    entrance: { x: 30, y: 640, w: 150, h: 50, label: "ВХОД" },
-    bar: { x: 760, y: 650, w: 210, h: 50, label: "Барная стойка" },
+    screen: { x: 480, y: 30, w: 440, h: 40, label: "ЭКРАН" },
+    entrance: { x: 330, y: 30, w: 110, h: 40, label: "ВХОД" },
   };
   const hall = (
-    await c.query(`INSERT INTO halls (name, scheme_width, scheme_height, scheme_layout) VALUES ($1,$2,$3,$4) RETURNING id`, [
-      "Трибуна",
-      SCHEME_W,
-      SCHEME_H,
-      JSON.stringify(layout),
-    ])
+    await c.query(`INSERT INTO halls (name, scheme_width, scheme_height, scheme_layout) VALUES ('TRIBUNA BAR',$1,$2,$3) RETURNING id`, [SCHEME_W, SCHEME_H, JSON.stringify(layout)])
   ).rows[0].id as number;
-
-  const rowIds = new Map<number, number>();
-  for (const r of DEMO_ROWS) {
-    const id = (await c.query(`INSERT INTO hall_rows (hall_id, number, label) VALUES ($1,$2,$3) RETURNING id`, [hall, r.number, `Ряд ${r.number}`]))
-      .rows[0].id;
-    rowIds.set(r.number, id);
-  }
-  const seatIds = new Map<string, number>();
-  for (const s of schemeLayout()) {
-    const id = (
-      await c.query(
-        `INSERT INTO seats (hall_id, row_id, number, block, scheme_x, scheme_y, qr_code) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [hall, rowIds.get(s.row), s.number, s.block, s.x, s.y, qr()],
-      )
-    ).rows[0].id;
-    seatIds.set(`${s.row}-${s.number}`, id);
-  }
-
-  // Макет фото + разметка
-  const dir = path.join(process.cwd(), "public", "demo");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "tribune-mock.svg"), mockPhotoSvg());
-  const photo = (
-    await c.query(
-      `INSERT INTO hall_photos (hall_id, url, width, height, is_mockup, published) VALUES ($1,'/demo/tribune-mock.svg',$2,$3,true,true) RETURNING id`,
-      [hall, PHOTO_W, PHOTO_H],
-    )
-  ).rows[0].id;
-  for (const p of photoLayout()) {
-    await c.query(`INSERT INTO seat_markers (photo_id, seat_id, x, y) VALUES ($1,$2,$3,$4)`, [
-      photo,
-      seatIds.get(`${p.row}-${p.number}`),
-      (p.x / PHOTO_W).toFixed(5),
-      ((p.y - 30 * p.scale) / PHOTO_H).toFixed(5),
-    ]);
+  const seatIds = new Map<string, number>(); // «ряд-место», номера рядов — из hallPlan
+  for (const r of hallPlan()) {
+    const row = (await c.query(`INSERT INTO hall_rows (hall_id, number, label, zone, short) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [hall, r.number, r.label, r.zone, r.short])).rows[0].id;
+    for (const s of r.seats) {
+      const id = (
+        await c.query(`INSERT INTO seats (hall_id, row_id, number, scheme_x, scheme_y, qr_code, distance, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [hall, row, s.n, s.x, s.y, qr(), s.d, s.note])
+      ).rows[0].id;
+      seatIds.set(`${r.number}-${s.n}`, id);
+    }
   }
 
   // ---- События относительно текущей даты (время Астаны, UTC+5) -------------
@@ -166,158 +85,69 @@ async function seed(c: PoolClient) {
   const baseUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - 5 * 3600e3; // полночь Астаны сегодня
   const at = (dayOffset: number, hh: number, mm = 0) => new Date(baseUtc + dayOffset * 86400e3 + (hh * 60 + mm) * 60e3);
 
-  const ucl = (
-    await c.query(`INSERT INTO tournaments (slug, name, sport, sort_order, is_demo) VALUES ('demo-ucl','Лига чемпионов','football',1,true) RETURNING id`)
-  ).rows[0].id;
-  await c.query(`INSERT INTO tournaments (slug, name, sport, sort_order, is_demo) VALUES ('demo-euroleague','Евролига','basketball',3,true)`);
-
-  type Ev = {
-    slug: string;
-    tournament?: number | null;
-    sport: string;
-    title: string;
-    a?: string;
-    b?: string;
-    stage?: string;
-    start: Date;
-    before?: number;
-    duration?: number;
-    screen?: string;
-    sound?: boolean;
-    mode?: "seats" | "free";
-    price?: number;
-    sort?: number;
-  };
+  // Примеры событий из прототипа. Даты сдвинуты к текущему дню, поэтому все помечены is_demo.
+  type Ev = { slug: string; sport: string; title: string; stage: string; start: Date; text: string; duration?: number; deposit?: number; game?: boolean; noTime?: boolean; busy: number };
   const evs: Ev[] = [
-    { slug: "demo-kairat-astana", sport: "football", title: "Кайрат — Астана", a: "Кайрат", b: "Астана", stage: "Суперкубок Казахстана", start: at(1, 20, 0), price: 500000, sort: 0 },
-    { slug: "demo-real-city", tournament: ucl, sport: "football", title: "Реал Мадрид — Манчестер Сити", a: "Реал Мадрид", b: "Манчестер Сити", stage: "1/8 финала", start: at(2, 0, 0), price: 500000, sort: 1 },
-    { slug: "demo-bayern-arsenal", tournament: ucl, sport: "football", title: "Бавария — Арсенал", a: "Бавария", b: "Арсенал", stage: "1/8 финала", start: at(3, 0, 0), price: 500000, sort: 1 },
-    // Параллельная трансляция на втором экране, перекрывает «Кайрат — Астана» по посадке
-    { slug: "demo-fenerbahce-real", sport: "basketball", title: "Фенербахче — Реал", a: "Фенербахче", b: "Реал Мадрид", stage: "Евролига, тур 18", start: at(1, 22, 30), screen: "Второй экран", price: 0, sort: 3 },
-    { slug: "demo-ao-final", sport: "tennis", title: "Финал: Бублик — Рублёв", a: "Бублик", b: "Рублёв", stage: "Турнир ATP 500", start: at(1, 18, 0), mode: "free", price: 0, sort: 4, duration: 180 },
-    { slug: "demo-ufc", sport: "mma", title: "UFC: главный бой вечера", a: "Чемпион", b: "Претендент", stage: "Главный кард", start: at(4, 21, 0), sound: true, price: 0, sort: 5 },
-    { slug: "demo-navi-spirit", sport: "esports", title: "NAVI — Spirit", a: "NAVI", b: "Team Spirit", stage: "CS2 · Плей-офф", start: at(2, 19, 0), price: 0, sort: 6, duration: 180 },
+    { slug: "inter-liverpool", sport: "football", title: "Интер — Ливерпуль", stage: "Лига чемпионов, 7-й тур", start: at(2, 1), busy: 0.62, text: "Два клуба с большой европейской историей решают, кто пойдёт дальше напрямую." },
+    { slug: "mu-bayern", sport: "football", title: "Манчестер Юнайтед — Бавария", stage: "Лига чемпионов, 7-й тур", start: at(3, 1), busy: 0.62, deposit: 10000, game: true, text: "Главная вывеска тура. За 30 минут до начала ведущий заводит трибуну и проводит розыгрыш по номерам мест." },
+    { slug: "ps-turnir", sport: "playstation", title: "Турнир по PlayStation", stage: "Мероприятие TRIBUNA BAR", start: at(3, 19), busy: 0.34, text: "Двое играют на большом экране, трибуна болеет, ведущий комментирует. Победитель забирает пивной сет на команду. Запись игроков у администратора." },
+    { slug: "ufc-main-card", sport: "mma", title: "UFC: главный бой вечера", stage: "Главный кард", start: at(4, 21), busy: 1, text: "Большой вечер единоборств на главном экране." },
+    { slug: "arsenal-newcastle", sport: "football", title: "Арсенал — Ньюкасл", stage: "АПЛ, 22-й тур", start: at(5, 22, 30), duration: 135, busy: 0.34, text: "Вечер с английским футболом. Первый показ дня." },
+    { slug: "brighton-city", sport: "football", title: "Брайтон — Манчестер Сити", stage: "АПЛ, 22-й тур", start: at(6, 1, 30), busy: 0.34, text: "Второй показ. Работаем до конца матча." },
+    { slug: "mu-liverpool", sport: "football", title: "Манчестер Юнайтед — Ливерпуль", stage: "АПЛ, 22-й тур", start: at(6, 21, 30), busy: 0.75, game: true, noTime: true, text: "Главное дерби английского футбола. Мест на такие матчи хватает не всем, бронируй заранее." },
+    { slug: "quiz", sport: "bar", title: "Футбольный квиз", stage: "Мероприятие TRIBUNA BAR", start: at(8, 20), busy: 0.2, text: "Собирай команду до шести человек. Вопросы про матчи, игроков и трибуны." },
+    { slug: "psg-galatasaray", sport: "football", title: "ПСЖ — Галатасарай", stage: "Лига чемпионов, 8-й тур", start: at(10, 1), busy: 0.34, text: "Последний тур этапа лиги: все матчи начинаются одновременно. На главном экране этот матч, счёт остальных показываем рядом." },
+    { slug: "iem-cs2", sport: "esports", title: "IEM Kraków: Counter-Strike 2", stage: "Групповой этап", start: at(10, 19), busy: 0.34, noTime: true, text: "Крупный турнир по CS2 на большом экране. Ставим матч дня после объявления сетки." },
+    { slug: "liverpool-everton", sport: "football", title: "Ливерпуль — Эвертон", stage: "АПЛ, 23-й тур", start: at(12, 17, 30), busy: 0.34, text: "Мерсисайдское дерби открывает тур. Начинаем сразу с открытия бара." },
+    { slug: "city-arsenal", sport: "football", title: "Манчестер Сити — Арсенал", stage: "АПЛ, 23-й тур", start: at(13, 21, 30), busy: 0.62, game: true, text: "Матч за верх таблицы." },
   ];
-  const evIds = new Map<string, number>();
-  for (const e of evs) {
-    const before = e.before ?? 45;
-    const duration = e.duration ?? 150;
-    const id = (
+  const ids = [...seatIds.values()];
+  const firstBookings: number[] = [];
+  for (const [n, e] of evs.entries()) {
+    const teams = e.sport === "football" ? e.title.split(" — ") : [];
+    const start = new Date(e.start.getTime() - 45 * 60e3);
+    const end = new Date(e.start.getTime() + (e.duration ?? 150) * 60e3);
+    const ev = (
       await c.query(
-        `INSERT INTO events (slug, tournament_id, hall_id, sport, title, participant_a, participant_b, stage, starts_at,
-           seating_start, seating_end, screen, sound, entry_rules, conditions, seat_price, seating_mode, booking_open, status, sort_order, is_demo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,true,'published',$18,true) RETURNING id`,
-        [
-          e.slug,
-          e.tournament ?? null,
-          hall,
-          e.sport,
-          e.title,
-          e.a ?? null,
-          e.b ?? null,
-          e.stage ?? null,
-          e.start,
-          new Date(e.start.getTime() - before * 60e3),
-          new Date(e.start.getTime() + duration * 60e3),
-          e.screen ?? "Главный экран",
-          e.sound ?? true,
-          e.mode === "free" ? "Свободная посадка, места не бронируются." : "Приходите за 30 минут до начала.",
-          e.price ? "Депозит на заказ меню за каждое место. Оплачивается в баре, предоплата не нужна." : "Бронь бесплатная.",
-          e.price ?? 0,
-          e.mode ?? "seats",
-          e.sort ?? 0,
-        ],
+        `INSERT INTO events (slug, hall_id, sport, title, participant_a, participant_b, stage, starts_at, seating_start, seating_end,
+           seat_price, status, is_demo, description, time_known, game_enabled)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'published',true,$12,$13,$14) RETURNING id`,
+        [e.slug, hall, e.sport, e.title, teams[0] ?? null, teams[1] ?? null, e.stage, e.start, start, end, (e.deposit ?? 0) * 100, e.text, !e.noTime, !!e.game],
       )
-    ).rows[0].id;
-    evIds.set(e.slug, id);
-  }
-
-  // Демо-брони и закрытия мест
-  const book = async (slug: string, seats: string[], name: string, phone: string, status = "confirmed") => {
-    const ev = (await c.query(`SELECT * FROM events WHERE slug = $1`, [slug])).rows[0];
-    const ids = seats.map((s) => seatIds.get(s)!);
-    const b = (
-      await c.query(
-        `INSERT INTO bookings (code, token, event_id, name, phone, guests, status, channel)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'phone') RETURNING id`,
-        ["TB-DEMO" + crypto.randomBytes(2).toString("hex").toUpperCase(), crypto.randomBytes(24).toString("base64url"), ev.id, name, phone, ids.length, status],
-      )
-    ).rows[0].id;
-    for (const sid of ids) {
-      await c.query(`INSERT INTO booking_seats VALUES ($1,$2)`, [b, sid]);
-      await c.query(
-        `INSERT INTO seat_claims (seat_id, event_id, period, kind, booking_id) VALUES ($1,$2,tstzrange($3,$4,'[)'),'booking',$5)`,
-        [sid, ev.id, ev.seating_start, ev.seating_end, b],
-      );
-    }
-  };
-  await book("demo-kairat-astana", ["2-3", "2-4"], "Демо Гость", "+77000000001");
-  await book("demo-kairat-astana", ["3-7", "3-8", "3-9"], "Демо Компания", "+77000000002");
-  await book("demo-real-city", ["1-5"], "Демо Гость", "+77000000003");
-  await book("demo-fenerbahce-real", ["4-1", "4-2"], "Демо Баскетбол", "+77000000004");
-  // Все места на UFC заняты — демонстрация «Все места заняты» и листа ожидания
-  const ufcSeats = schemeLayout().map((s) => `${s.row}-${s.number}`);
-  for (let i = 0; i < ufcSeats.length; i += 4) await book("demo-ufc", ufcSeats.slice(i, i + 4), `Демо Группа ${i / 4 + 1}`, "+770000001" + String(i).padStart(2, "0"));
-  // Ряд 1, места 9–10 закрыты под частное мероприятие на «Кайрат — Астана»
-  const kairat = (await c.query(`SELECT * FROM events WHERE slug='demo-kairat-astana'`)).rows[0];
-  for (const s of ["1-9", "1-10"]) {
-    await c.query(
-      `INSERT INTO seat_claims (seat_id, event_id, period, kind, block_reason) VALUES ($1,$2,tstzrange($3,$4,'[)'),'block','Частное мероприятие')`,
-      [seatIds.get(s), kairat.id, kairat.seating_start, kairat.seating_end],
-    );
-  }
-
-  // ---- Меню (демо: заменить на актуальное меню с ценами) ---------------------
-  const cats: [string, [string, string, string, number, { name: string; price: number; portion?: string }[]?][]][] = [
-    [
-      "Закуски",
-      [
-        ["Куриные крылья баффало", "Крылья, соус баффало, сельдерей, соус блю-чиз", "350 г", 3900],
-        ["Луковые кольца", "Кольца в пивном кляре, соус ранч", "200 г", 2200],
-        ["Начос с сыром", "Кукурузные чипсы, сырный соус, халапеньо, сальса", "280 г", 2900],
-      ],
-    ],
-    [
-      "Боксы на компанию",
-      [
-        ["Бокс «Дерби»", "Крылья, стрипсы, колбаски, картофель фри, 4 соуса", "1,6 кг · на 4", 14900],
-        ["Бокс «Овертайм»", "Бургеры-слайдеры ×6, картофель по-деревенски, соусы", "1,2 кг · на 3", 11900],
-      ],
-    ],
-    [
-      "Горячее",
-      [
-        ["Бургер «Трибуна»", "Говяжья котлета, чеддер, бекон, соленья, соус BBQ", "380 г", 3900, [{ name: "Двойная котлета", price: 5200, portion: "530 г" }]],
-        ["Стейк фланк", "Говядина, соус чимичурри, картофель", "250 г", 6900],
-      ],
-    ],
-    [
-      "Безалкогольные напитки",
-      [
-        ["Лимонад домашний", "Цитрус, мята", "0,4 л", 1500, [{ name: "Кувшин", price: 3900, portion: "1 л" }]],
-        ["Кола", "", "0,33 л", 900],
-        ["Чай чёрный", "", "0,6 л", 1200],
-      ],
-    ],
-    [
-      "Бар",
-      [
-        ["Пиво разливное светлое", "", "0,5 л", 1900, [{ name: "Пинта", price: 2100, portion: "0,568 л" }, { name: "Башня", price: 8900, portion: "3 л" }]],
-        ["Сидр", "", "0,5 л", 2300],
-      ],
-    ],
-  ];
-  let co = 0;
-  for (const [name, items] of cats) {
-    const cid = (await c.query(`INSERT INTO menu_categories (name, sort_order) VALUES ($1,$2) RETURNING id`, [name, co++])).rows[0].id;
-    let io = 0;
-    for (const [n, comp, portion, tenge, variants] of items) {
-      await c.query(
-        `INSERT INTO menu_items (category_id, name, composition, portion, price, variants, sort_order, available) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [cid, n, comp || null, portion, tenge * 100, JSON.stringify((variants ?? []).map((v) => ({ ...v, price: v.price * 100 }))), io++, n !== "Стейк фланк"],
-      );
+    ).rows[0].id as number;
+    // Занятые места: демо-гости по 1–3 места
+    const taken = ids.filter((_, i) => (i * 37 + (n + 1) * 101 + (i % 7) * 13) % 100 < e.busy * 100);
+    for (let i = 0, k = 1; i < taken.length; k++) {
+      const part = taken.slice(i, (i += 1 + (k % 3)));
+      const b = (
+        await c.query(
+          `INSERT INTO bookings (code, token, event_id, name, phone, guests, status, channel) VALUES ($1,$2,$3,$4,$5,$6,'confirmed',$7) RETURNING id`,
+          [`TB-D${n}${String(k).padStart(2, "0")}${crypto.randomBytes(1).toString("hex").toUpperCase()}`, crypto.randomBytes(24).toString("base64url"), ev, `Демо Гость ${k}`,
+            `+7700000${String(n).padStart(2, "0")}${String(k).padStart(2, "0")}`, part.length, ["site", "whatsapp", "phone"][k % 3]],
+        )
+      ).rows[0].id as number;
+      if (n === 0 && k <= 3) firstBookings.push(b);
+      await c.query(`INSERT INTO booking_seats SELECT $1, unnest($2::int[])`, [b, part]);
+      await c.query(`INSERT INTO seat_claims (seat_id, event_id, period, kind, booking_id) SELECT unnest($1::int[]), $2, tstzrange($3,$4,'[)'), 'booking', $5`, [part, ev, start, end, b]);
     }
   }
+  for (const b of firstBookings) await onBooked(c, b); // чтобы в очереди WhatsApp было что показать
+
+  // ---- Меню ------------------------------------------------------------------
+  let order = 0;
+  for (const [ci, sec] of DEMO_MENU.entries()) {
+    const cid = (await c.query(`INSERT INTO menu_categories (name, sort_order) VALUES ($1,$2) RETURNING id`, [sec.name, ci])).rows[0].id;
+    for (const [group, items] of sec.groups)
+      for (const [name, comp, price, marks = "", opt] of items) {
+        const [base, ...rest] = opt ?? [null];
+        await c.query(
+          `INSERT INTO menu_items (category_id, group_name, name, composition, price, base_name, variants, sort_order, recommended, spicy)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [cid, group, name, comp || null, price * 100, base, JSON.stringify(rest.map((v) => ({ ...v, price: v.price * 100 }))), order++, marks.includes("*"), marks.includes("h")],
+        );
+      }
+  }
+  await c.query(`INSERT INTO settings (key, value) VALUES ('demoSeedVersion', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(SEED_VERSION)]);
 
   // ---- Демо-сотрудники стенда ----------------------------------------------
   // На публичном стенде пароль задаётся переменной DEMO_PASSWORD (общий для демо-входов).

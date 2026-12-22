@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
 import type { PoolClient } from "pg";
-import { q, q1, tx, type Db } from "./db";
+import { getPool, q, q1, tx, type Db } from "./db";
 import { AppError, conflict, badRequest, notFound, isPgCode, PG_EXCLUSION_VIOLATION } from "./errors";
 import { getSettings } from "./settings";
 import { normalizePhone } from "./format";
 import { audit } from "./audit";
 import { track } from "./analytics";
+import { onArrived, onBooked, onCancelled } from "./messages";
 
 export type SeatStatus = "free" | "taken" | "unavailable" | "held";
 
@@ -171,8 +172,8 @@ export async function createHold(input: { eventId: number; seatIds: number[]; gu
   const { eventId, seatIds, guests, ownerKey } = input;
   if (!Number.isInteger(guests) || guests < 1) throw badRequest("Неверное число гостей");
   if (guests > settings.maxGroup)
-    throw badRequest(`Онлайн можно забронировать до ${settings.maxGroup} мест. Для большой компании свяжитесь с баром.`);
-  if (new Set(seatIds).size !== guests) throw badRequest("Выберите по одному месту на каждого гостя");
+    throw badRequest(`За один раз можно забронировать до ${settings.maxGroup} мест. Для компании больше напиши администратору.`);
+  if (new Set(seatIds).size !== guests) throw badRequest("Выбери места");
   // Уборка давно истёкших удержаний (на корректность не влияет — просрочка проверяется по времени)
   await q(`DELETE FROM holds WHERE expires_at < now() - interval '1 hour'`);
 
@@ -214,9 +215,9 @@ export type BookingContact = { name: string; phone: string; comment?: string | n
 
 function validateContact(input: BookingContact) {
   const name = input.name.trim();
-  if (name.length < 2 || name.length > 80) throw badRequest("Укажите имя");
+  if (name.length < 2 || name.length > 80) throw badRequest("Напиши имя");
   const phone = normalizePhone(input.phone);
-  if (!phone) throw badRequest("Укажите телефон с кодом страны, например +7 701 123 45 67");
+  if (!phone) throw badRequest("Проверь номер: нужно 10 цифр после +7");
   const comment = input.comment?.trim().slice(0, 500) || null;
   return { name, phone, comment };
 }
@@ -304,12 +305,12 @@ export async function confirmHold(input: {
       if (!hold) {
         const again = await bookingByIdempotency(input.idempotencyKey, c);
         if (again) return { ...again, repeated: true };
-        throw new AppError(410, "hold_expired", "Время удержания истекло. Проверьте доступность мест заново.");
+        throw new AppError(410, "hold_expired", "Время удержания истекло. Выбери места ещё раз.");
       }
       if (hold.owner_key !== input.ownerKey) throw new AppError(403, "not_owner", "Удержание принадлежит другому гостю");
       if (!hold.valid) {
         await q(`DELETE FROM holds WHERE id = $1`, [hold.id], c);
-        throw new AppError(410, "hold_expired", "Время удержания истекло. Проверьте доступность мест заново.");
+        throw new AppError(410, "hold_expired", "Время удержания истекло. Выбери места ещё раз.");
       }
       const ev = await loadEvent(c, hold.event_id);
       assertBookable(ev);
@@ -340,6 +341,7 @@ export async function confirmHold(input: {
       );
       await q(`DELETE FROM holds WHERE id = $1`, [hold.id], c);
       await audit(c, { kind: "guest" }, "booking.create", "booking", b.id, { status, seats: seatIds, channel: "site" });
+      await onBooked(c, b.id);
       await track(c, { eventId: ev.id, type: "booking", visitor: input.visitor, source: input.source, qty: seatIds.length });
       return { ...b, status, repeated: false };
     });
@@ -383,6 +385,8 @@ export async function staffCreateBooking(input: {
     await q(`INSERT INTO booking_seats (booking_id, seat_id) SELECT $1, unnest($2::int[])`, [b.id, ids], c);
     await insertClaims(c, ev, ids, { kind: "booking", bookingId: b.id });
     await audit(c, input.actor, "booking.create", "booking", b.id, { status, seats: ids, channel: input.channel });
+    await onBooked(c, b.id);
+    if (status === "arrived") await onArrived(c, b.id);
     await track(c, { eventId: ev.id, type: "booking", source: { channel: input.channel }, qty: ids.length });
     if (status === "arrived") await track(c, { eventId: ev.id, type: "arrived", qty: ids.length });
     return b;
@@ -406,6 +410,7 @@ export async function cancelBooking(where: { token: string } | { id: number }, a
     await q(`UPDATE bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now() WHERE id = $1`, [b.id], c);
     // Места сразу возвращаются в продажу
     const freed = await q(`DELETE FROM seat_claims WHERE booking_id = $1 RETURNING seat_id`, [b.id], c);
+    await onCancelled(c, b.id);
     await audit(c, actor, "booking.cancel", "booking", b.id, { from: b.status });
     await track(c, { eventId: b.event_id, type: "cancelled", qty: freed.length });
     return { id: b.id, status: "cancelled", already: false };
@@ -440,6 +445,8 @@ export async function setBookingStatus(bookingId: number, status: "confirmed" | 
     }
     const qty = (await q(`SELECT 1 FROM booking_seats WHERE booking_id = $1`, [b.id], c)).length;
     if (status === "arrived" || status === "no_show") await track(c, { eventId: b.event_id, type: status, qty });
+    if (status === "arrived") await onArrived(c, b.id);
+    if (status === "no_show") await onCancelled(c, b.id);
     await audit(c, actor, `booking.${status}`, "booking", b.id, { from: b.status });
     return { id: b.id, status };
   });
@@ -525,6 +532,7 @@ export async function unblockSeats(eventId: number, seatIds: number[], actor: Ac
 export type PeriodConflict = {
   seat_id: number;
   row: number;
+  label: string;
   number: number;
   other_event: string;
   booking_code: string | null;
@@ -556,7 +564,7 @@ export async function changeEventPeriod(
         c,
       );
       const conflicts = await q<PeriodConflict>(
-        `SELECT DISTINCT c.seat_id, r.number AS row, s.number, e.title AS other_event,
+        `SELECT DISTINCT c.seat_id, r.number AS row, r.label, s.number, e.title AS other_event,
                 b.code AS booking_code, b.name, b.phone, c.kind
            FROM seat_claims c
            JOIN seats s ON s.id = c.seat_id
@@ -618,49 +626,64 @@ export async function addToWaitlist(input: { eventId: number; contact: BookingCo
   return row!;
 }
 
-// ---------------------------------------------------------------- Билет
+// ---------------------------------------------------------------- Бронь для гостя
 
-export async function getBookingByToken(token: string) {
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const b = await q1<{
-    id: number;
-    code: string;
-    token: string;
-    name: string;
-    guests: number;
-    status: string;
-    comment: string | null;
-    created_at: Date;
-    event_id: number;
-  }>(`SELECT id, code, token, name, guests, status, comment, created_at, event_id FROM bookings WHERE token = $1`, [token]);
-  if (!b) return null;
-  const event = await q1<{
+const GUEST_BOOKING = `
+  SELECT b.id, b.code, b.token, b.name, b.phone, b.guests, b.status, b.created_at,
+         json_build_object('id', e.id, 'slug', e.slug, 'title', e.title, 'starts_at', e.starts_at, 'time_known', e.time_known,
+           'seating_start', e.seating_start, 'seating_end', e.seating_end, 'status', e.status, 'status_note', e.status_note,
+           'seat_price', e.seat_price, 'is_demo', e.is_demo, 'sport', e.sport, 'stage', e.stage) AS event,
+         (SELECT COALESCE(json_agg(json_build_object('id', s.id, 'label', r.label, 'number', s.number) ORDER BY r.number, s.number), '[]')
+            FROM booking_seats bs JOIN seats s ON s.id = bs.seat_id JOIN hall_rows r ON r.id = s.row_id WHERE bs.booking_id = b.id) AS seats
+    FROM bookings b JOIN events e ON e.id = b.event_id`;
+
+export type GuestBooking = {
+  id: number;
+  code: string;
+  token: string;
+  name: string;
+  phone: string;
+  guests: number;
+  status: "pending" | "confirmed" | "arrived" | "cancelled" | "no_show";
+  created_at: Date;
+  event: {
     id: number;
     slug: string;
     title: string;
-    stage: string | null;
-    sport: string;
-    starts_at: Date;
-    seating_start: Date;
-    seating_end: Date;
-    screen: string;
+    starts_at: string;
+    time_known: boolean;
+    seating_start: string;
+    seating_end: string;
     status: string;
     status_note: string | null;
-    booking_open: boolean;
-    tournament: string | null;
-    is_demo: boolean;
     seat_price: number;
-  }>(
-    `SELECT e.id, e.slug, e.title, e.stage, e.sport, e.starts_at, e.seating_start, e.seating_end, e.screen, e.status,
-            e.status_note, e.booking_open, t.name AS tournament, e.is_demo, e.seat_price
-       FROM events e LEFT JOIN tournaments t ON t.id = e.tournament_id WHERE e.id = $1`,
-    [b.event_id],
+    is_demo: boolean;
+    sport: string;
+    stage: string | null;
+  };
+  seats: { id: number; label: string; number: number }[];
+};
+
+export async function getBookingByToken(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  return q1<GuestBooking>(`${GUEST_BOOKING} WHERE b.token = $1`, [token]);
+}
+
+/** Предстоящие брони гостя: совпасть должны и телефон, и имя. */
+export async function getGuestBookings(guest: { name: string; phone: string }) {
+  return q<GuestBooking>(
+    `${GUEST_BOOKING} WHERE b.phone = $1 AND lower(b.name) = lower($2)
+        AND b.status IN ('pending','confirmed','arrived') AND e.seating_end > now() - interval '3 hours'
+      ORDER BY e.starts_at`,
+    [guest.phone, guest.name],
   );
-  const seats = await q<{ id: number; row: number; number: number }>(
-    `SELECT s.id, r.number AS row, s.number FROM booking_seats bs
-       JOIN seats s ON s.id = bs.seat_id JOIN hall_rows r ON r.id = s.row_id
-      WHERE bs.booking_id = $1 ORDER BY r.number, s.number`,
-    [b.id],
-  );
-  return { booking: b, event: event!, seats };
+}
+
+/** После начала трансляции: освободить места всех, кто не пришёл (раздел 6 ТЗ). */
+export async function releaseNoShows(eventId: number, actor: Actor) {
+  const ev = await loadEvent(getPool(), eventId);
+  if (new Date(ev.starts_at).getTime() > Date.now()) throw new AppError(409, "not_started", "Бронь держится до начала трансляции");
+  const rows = await q<{ id: number }>(`SELECT id FROM bookings WHERE event_id = $1 AND status IN ('pending','confirmed') ORDER BY id`, [eventId]);
+  for (const r of rows) await setBookingStatus(r.id, "no_show", actor);
+  return { released: rows.length };
 }

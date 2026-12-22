@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { BoardBooking, BoardSeat } from "@/lib/admin";
-import type { HallData } from "@/lib/queries";
+import type { BoardBooking, BoardSeat, HallPlan } from "@/lib/admin";
+import { seatLines } from "@/lib/format";
 import { adminApi } from "./api";
 
 type Board = {
@@ -30,12 +30,14 @@ export function AdminBoard({
   initial,
   canManage,
   focusBooking,
+  startsAt,
 }: {
   eventId: number;
-  hall: Pick<HallData, "width" | "height" | "layout">;
+  hall: HallPlan;
   initial: Board;
   canManage: boolean;
   focusBooking: number | null;
+  startsAt: string;
 }) {
   const [board, setBoard] = useState<Board>(initial);
   const [tab, setTab] = useState<"scheme" | "guests" | "waitlist">("scheme");
@@ -74,7 +76,7 @@ export function AdminBoard({
     if (reseat) {
       // Режим пересадки: выбираем новые места (свои текущие места тоже можно оставить)
       const mine = s.booking_id === reseat;
-      if (s.state !== "free" && !mine) return say(`Ряд ${s.row}, место ${s.number} занято`, true);
+      if (s.state !== "free" && !mine) return say(`${s.label}, место ${s.number}: занято`, true);
       setSel((x) => (x.includes(s.id) ? x.filter((i) => i !== s.id) : [...x, s.id]));
       return;
     }
@@ -113,7 +115,7 @@ export function AdminBoard({
   const selSeats = sel.map((id) => board.seats.find((s) => s.id === id)!).filter(Boolean);
   const selFree = selSeats.filter((s) => s.state === "free");
   const selBlocked = selSeats.filter((s) => s.state === "block");
-  const label = (seats: { row: number; number: number }[]) => seats.map((s) => `${s.row}-${s.number}`).join(", ");
+  const label = (seats: { label: string; number: number }[]) => seatLines(seats).join("; ");
 
   const visibleBookings = board.bookings.filter((b) => {
     const f = filter.trim().toLowerCase();
@@ -159,6 +161,15 @@ export function AdminBoard({
         </button>
       </div>
 
+      {canManage && Date.parse(startsAt) <= Date.now() && active.length > board.bookings.filter((b) => b.status === "arrived").length && (
+        <button
+          className="btn btn-ghost btn-sm"
+          style={{ justifySelf: "start" }}
+          onClick={() => confirm("Трансляция началась. Освободить места всех, кто ещё не отмечен как пришедший?") && act(`/api/admin/events/${eventId}/release`, "POST", undefined, "Места непришедших свободны")}
+        >
+          Матч начался: освободить места непришедших
+        </button>
+      )}
       {msg && <div className={`notice ${msg.bad ? "notice-bad" : "notice-ok"} small`} role="status">{msg.text}</div>}
 
       {tab === "scheme" && (
@@ -166,13 +177,13 @@ export function AdminBoard({
           <div className="stack">
             {canManage && !reseat && (
               <div className="actions">
-                {[...new Set(board.seats.map((s) => s.row))].map((r) => (
+                {[...new Map(board.seats.map((s) => [s.row, s.label]))].map(([r, name]) => (
                   <button key={r} className="btn btn-ghost btn-sm" onClick={() => selectRow(r)}>
-                    Ряд {r}
+                    {name.replace("Трибуна, ", "")}
                   </button>
                 ))}
                 <button className="btn btn-ghost btn-sm" onClick={() => selectRow("all")}>
-                  Вся трибуна
+                  Весь зал
                 </button>
                 {sel.length > 0 && (
                   <button className="btn btn-ghost btn-sm" onClick={() => setSel([])}>
@@ -504,7 +515,7 @@ function BookingCard({
         {b.phone}
       </a>
       <div>
-        Места: <strong className="num">{b.seats.map((s) => `${s.row}-${s.number}`).join(", ") || "—"}</strong> · гостей: {b.guests}
+        Места: <strong className="num">{seatLines(b.seats).join("; ") || "—"}</strong> · гостей: {b.guests}
       </div>
       <div className={`st-${b.status}`}>
         {STATUS_RU[b.status]} · {CHANNEL_RU[b.channel] ?? b.channel} · создана {fmtTime(b.created_at)}
@@ -550,7 +561,7 @@ function AdminScheme({
   bookingById,
   onSeat,
 }: {
-  hall: Pick<HallData, "width" | "height" | "layout">;
+  hall: HallPlan;
   seats: BoardSeat[];
   sel: number[];
   current: BoardBooking | null;
@@ -598,9 +609,9 @@ function AdminScheme({
           const isCur = current?.seats.some((x) => x.id === s.id);
           const b = s.booking_id ? bookingById.get(s.booking_id) : null;
           return (
-            <g key={s.id} onClick={() => onSeat(s)} style={{ cursor: "pointer" }} role="button" aria-label={`Ряд ${s.row}, место ${s.number}`}>
+            <g key={s.id} onClick={() => onSeat(s)} style={{ cursor: "pointer" }} role="button" aria-label={`${s.label}, место ${s.number}`}>
               <title>
-                {`Ряд ${s.row}, место ${s.number}` +
+                {`${s.label}, место ${s.number}` +
                   (b ? ` — ${b.name}, ${b.code}` : s.state === "block" ? ` — закрыто: ${s.block_reason}` : s.state === "other_event" ? ` — ${s.other_event}` : "")}
               </title>
               <rect x={s.x - S / 2} y={s.y - S / 2} width={S} height={S} rx="12" fill={st.fill} stroke={isCur ? "#ffffff" : st.stroke} strokeWidth={isCur ? 6 : 3} strokeDasharray={st.dash} />
@@ -616,11 +627,13 @@ function AdminScheme({
           );
         })}
         {[...new Set(seats.map((s) => s.row))].map((r) => {
-          const rs = seats.filter((s) => s.row === r);
-          const minX = Math.min(...rs.map((s) => s.x));
+          // Подпись ряда: у трибуны слева, у столов, стойки и балкона сверху
+          const first = seats.find((s) => s.row === r)!;
+          const left = r < 10;
+          const top = seats.filter((s) => s.row === r).reduce((a, b) => (b.y < a.y ? b : a));
           return (
-            <text key={r} x={minX - S / 2 - 14} y={rs[0].y + 8} textAnchor="end" fontSize="22" fontWeight="800" fill="#9aa6a0">
-              {r}
+            <text key={r} x={left ? first.x - S / 2 - 12 : top.x - S / 2} y={left ? first.y + 8 : top.y - S / 2 - 8} textAnchor={left ? "end" : "start"} fontSize={left ? 22 : 16} fontWeight="700" fill="#a9b8ab">
+              {left || r === 21 ? first.short : first.label.replace(", ", " · ")}
             </text>
           );
         })}

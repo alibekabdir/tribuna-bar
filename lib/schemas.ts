@@ -22,4 +22,7 @@ export const EventBody = z.object({
   status_note: z.string().max(300).nullable(),
   poster_url: z.string().max(500).nullable(),
   sort_order: z.number().int(),
+  description: z.string().max(1000).nullable(),
+  time_known: z.boolean(),
+  game_enabled: z.boolean(),
 });

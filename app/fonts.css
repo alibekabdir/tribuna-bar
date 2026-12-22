@@ -1,0 +1,11 @@
+/* Unbounded — фирменный шрифт из брендбука (лицензия OFL), с казахскими буквами и знаком ₸.
+   SF Pro на сайте размещать нельзя (лицензия Apple): на iPhone он и так системный,
+   на остальных телефонах текст набран Golos Text. Agency FB есть только в кривых логотипа. */
+@font-face { font-family: "Unbounded"; src: url("./fonts/unbounded-Black.woff2") format("woff2"); font-weight: 900; font-display: swap; }
+@font-face { font-family: "Unbounded"; src: url("./fonts/unbounded-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Golos Text"; src: url("./fonts/golos-text-cyrillic-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Golos Text"; src: url("./fonts/golos-text-cyrillic-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Golos Text"; src: url("./fonts/golos-text-cyrillic-ext-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0460-052F, U+20B4, U+2DE0-2DFF; }
+@font-face { font-family: "Golos Text"; src: url("./fonts/golos-text-cyrillic-ext-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+0460-052F, U+20B4, U+2DE0-2DFF; }
+@font-face { font-family: "Golos Text"; src: url("./fonts/golos-text-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Golos Text"; src: url("./fonts/golos-text-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2212; }

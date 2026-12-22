@@ -15,7 +15,7 @@ export function errorResponse(e: unknown) {
     return json({ error: e.code, message: e.message, ...e.extra }, e.status);
   }
   console.error(e);
-  return json({ error: "server_error", message: "Что-то пошло не так. Попробуйте ещё раз или позвоните в бар." }, 500);
+  return json({ error: "server_error", message: "Что-то пошло не так. Попробуй ещё раз." }, 500);
 }
 
 export async function route<T>(fn: () => Promise<T>) {

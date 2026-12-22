@@ -1,15 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import "./globals.css";
+import "./fonts.css";
 
 export const metadata: Metadata = {
-  title: { default: "Tribuna Bar — спорт-бар в Астане", template: "%s · Tribuna Bar" },
-  description: "Трансляции матчей, бронь конкретного места на трибуне, меню и маршрут. Астана, Байтурсынова, 1, Highvill.",
+  title: { default: "TRIBUNA BAR — спорт-бар в Астане", template: "%s · TRIBUNA BAR" },
+  description: "Твоё место на трибуне. Афиша трансляций, бронь места, меню и адрес. Астана, Байтурсынова 1, блок А.",
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0f1311",
+  viewportFit: "cover", // учитываем вырез и нижнюю полосу iPhone
+  themeColor: "#1c4f2f",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

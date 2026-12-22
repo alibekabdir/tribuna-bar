@@ -1,8 +1,21 @@
 import { q, q1 } from "./db";
 
+export type HallPlan = {
+  width: number;
+  height: number;
+  layout: { screen?: Box; entrance?: Box };
+};
+type Box = { x: number; y: number; w: number; h: number; label: string };
+
+export async function getHallPlan(hallId: number) {
+  return (await q1<HallPlan>(`SELECT scheme_width AS width, scheme_height AS height, scheme_layout AS layout FROM halls WHERE id = $1`, [hallId]))!;
+}
+
 export type BoardSeat = {
   id: number;
   row: number;
+  label: string; // «Трибуна, ряд 2»
+  short: string; // «2», «С1», «Бар», «Балк.»
   number: number;
   block: number;
   x: number;
@@ -26,7 +39,7 @@ export type BoardBooking = {
   channel: string;
   created_at: Date;
   arrived_at: Date | null;
-  seats: { id: number; row: number; number: number }[];
+  seats: { id: number; label: string; short: string; number: number }[];
 };
 
 /** Всё для экрана администратора по одному матчу: места с владельцами, брони, лист ожидания. */
@@ -37,7 +50,7 @@ export async function getBoard(eventId: number) {
   );
   if (!ev) return null;
   const seats = await q<BoardSeat>(
-    `SELECT s.id, r.number AS row, s.number, s.block, s.scheme_x::float AS x, s.scheme_y::float AS y, s.qr_code,
+    `SELECT s.id, r.number AS row, r.label, r.short, s.number, s.block, s.scheme_x::float AS x, s.scheme_y::float AS y, s.qr_code,
        COALESCE(
          (SELECT CASE WHEN c.event_id <> $1 AND c.kind <> 'hold' THEN 'other_event' ELSE c.kind END
             FROM seat_claims c
@@ -56,7 +69,7 @@ export async function getBoard(eventId: number) {
   );
   const bookings = await q<BoardBooking>(
     `SELECT b.id, b.code, b.token, b.name, b.phone, b.comment, b.guests, b.status, b.channel, b.created_at, b.arrived_at,
-       COALESCE(json_agg(json_build_object('id', s.id, 'row', r.number, 'number', s.number) ORDER BY r.number, s.number)
+       COALESCE(json_agg(json_build_object('id', s.id, 'label', r.label, 'short', r.short, 'number', s.number) ORDER BY r.number, s.number)
          FILTER (WHERE s.id IS NOT NULL), '[]') AS seats
      FROM bookings b
      LEFT JOIN booking_seats bs ON bs.booking_id = b.id

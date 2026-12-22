@@ -3,7 +3,7 @@ import { report } from "@/lib/analytics";
 import { getBoard, csv } from "@/lib/admin";
 import { q1 } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
-import { fmtWhen, localDayRange } from "@/lib/format";
+import { fmtWhen, localDayRange, seatLines } from "@/lib/format";
 import { audit } from "@/lib/audit";
 import { staffActor } from "@/lib/auth";
 
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
       await audit(undefined, staffActor(u), "guests.export", "event", id);
       const rows = [["Номер", "Имя", "Телефон", "Гостей", "Места", "Статус", "Канал", "Комментарий"]];
       for (const b of board.bookings)
-        rows.push([b.code, b.name, b.phone, String(b.guests), b.seats.map((s) => `${s.row}-${s.number}`).join(" "), b.status, b.channel, b.comment ?? ""]);
+        rows.push([b.code, b.name, b.phone, String(b.guests), seatLines(b.seats).join("; "), b.status, b.channel, b.comment ?? ""]);
       rows.push([]);
       rows.push(["Лист ожидания"]);
       for (const w of board.waitlist) rows.push(["", w.name, w.phone, String(w.group_size), "", w.status, "", w.comment ?? ""]);

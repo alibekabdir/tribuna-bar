@@ -10,7 +10,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
   const id = Number((await params).id);
   const ev = await q1<EventFormValue & { starts_at: Date; seating_start: Date; seating_end: Date }>(
     `SELECT id, slug, tournament_id, sport, title, participant_a, participant_b, stage, starts_at, seating_start, seating_end, screen, sound,
-            entry_rules, conditions, seat_price, seating_mode, booking_open, status, status_note, poster_url, sort_order
+            entry_rules, conditions, seat_price, seating_mode, booking_open, status, status_note, poster_url, sort_order, description, time_known, game_enabled
        FROM events WHERE id = $1`,
     [id],
   );

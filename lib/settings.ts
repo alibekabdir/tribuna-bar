@@ -1,5 +1,7 @@
 import { q, type Db } from "./db";
 
+export type Zone = "trib" | "f1" | "f2";
+
 export type Settings = {
   barName: string;
   confirmationMode: "auto" | "manual";
@@ -8,46 +10,50 @@ export type Settings = {
   address: string;
   addressNote: string;
   schedule: string;
+  scheduleNote: string;
   phone: string;
   whatsapp: string; // номер в международном формате без +
   instagram: string; // логин без @
   twoGisUrl: string;
+  yandexUrl: string;
+  googleUrl: string;
   parking: string;
-  routeSteps: { text: string; photo?: string }[];
-  entrancePhoto?: string;
-  hallPhotos: string[];
-  manualReplyNote: string; // срок ответа в ручном режиме
-  rulesText: string;
+  mapPhoto: string; // фото или карта на странице «Адрес»
+  parkingPhoto: string; // ссылка на схему парковки для сообщения в WhatsApp
+  zonePhotos: Record<Zone, string>;
+  manualReplyNote: string;
   privacyText: string;
-  /** Этап Б (заказ и оплата в зале) — пока выключен */
+  servicePercent: number;
+  /** Приём заказов с мест */
   ordersEnabled: boolean;
 };
 
+const PLACE = encodeURIComponent("Астана Байтурсынова 1");
+
 export const DEFAULT_SETTINGS: Settings = {
-  barName: "Tribuna Bar",
+  barName: "TRIBUNA BAR",
   confirmationMode: "auto",
   holdMinutes: 5,
-  maxGroup: 8,
-  address: "Астана, ул. Байтурсынова, 1, ЖК Highvill, блок А",
-  addressNote: "Вход через холл блока А",
-  schedule: "Ежедневно 17:00–02:00 и до конца матча",
+  maxGroup: 6,
+  address: "Байтурсынова 1, блок А",
+  addressNote: "Астана, Highvill Astana",
+  schedule: "Ежедневно с 17:00 до 02:00",
+  scheduleNote: "В дни трансляций работаем до конца матча",
   phone: "",
   whatsapp: "",
   instagram: "",
-  twoGisUrl: "https://2gis.kz/astana/search/Байтурсынова%201",
-  parking: "Уточняется",
-  routeSteps: [
-    { text: "Зайдите в ЖК Highvill со стороны ул. Байтурсынова, блок А." },
-    { text: "Пройдите через холл прямо до лифтов." },
-    { text: "Дверь Tribuna Bar — слева от лифтов, по табличке." },
-  ],
-  hallPhotos: [],
+  twoGisUrl: `https://2gis.kz/astana/search/${encodeURIComponent("Байтурсынова 1")}`,
+  yandexUrl: `https://yandex.kz/maps/?text=${PLACE}`,
+  googleUrl: `https://www.google.com/maps/search/?api=1&query=${PLACE}`,
+  parking: "Через дорогу от бара есть бесплатная парковка по Байтурсынова.",
+  mapPhoto: "",
+  parkingPhoto: "",
+  zonePhotos: { trib: "/brand/tribuna.webp", f1: "", f2: "" },
   manualReplyNote: "Администратор подтвердит заявку в ближайшее время.",
-  rulesText:
-    "Бронь действует до начала трансляции. Если вы опаздываете больше чем на 15 минут, предупредите бар — иначе места могут быть отданы другим гостям. Отменить бронь можно по личной ссылке.",
   privacyText:
-    "Имя и телефон используются только для связи по брони и не передаются третьим лицам и в рекламные системы.",
-  ordersEnabled: false,
+    "Имя и телефон нужны только для связи по брони и заказу. Мы не передаём их третьим лицам и рекламным системам.",
+  servicePercent: 10,
+  ordersEnabled: true,
 };
 
 export async function getSettings(db?: Db): Promise<Settings> {

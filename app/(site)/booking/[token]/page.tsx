@@ -1,103 +1,45 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CancelBooking, Subscribe } from "@/components/BookingActions";
+import { Icon } from "@/components/icons";
 import { getBookingByToken } from "@/lib/booking";
+import { eventWhenLine, fmtMoney, seatLines } from "@/lib/format";
+import { currentGuest } from "@/lib/guest";
 import { getSettings } from "@/lib/settings";
-import { fmtWhen, fmtTime, guestsLabel, fmtMoney } from "@/lib/format";
-import { TicketActions } from "@/components/TicketActions";
+import { subscriptionState } from "@/lib/subscribe";
 
-export const metadata: Metadata = { title: "Электронный билет", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Твоя бронь", robots: { index: false, follow: false } };
 
-const STATUS: Record<string, { label: string; tone: string }> = {
-  pending: { label: "Заявка получена", tone: "warn" },
-  confirmed: { label: "Подтверждено", tone: "ok" },
-  arrived: { label: "Гости в зале", tone: "ok" },
-  cancelled: { label: "Отменено", tone: "bad" },
-  no_show: { label: "Неявка", tone: "bad" },
-};
+const TITLE: Record<string, string> = { pending: "Заявка получена", confirmed: "До встречи на трибуне!", arrived: "Ты на трибуне!", cancelled: "Бронь отменена", no_show: "Бронь закрыта" };
 
-export default async function TicketPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
-  const { token } = await params;
-  const sp = await searchParams;
-  const data = await getBookingByToken(token);
-  if (!data) notFound();
-  const { booking, event, seats } = data;
-  const s = await getSettings();
-  const st = STATUS[booking.status] ?? { label: booking.status, tone: "muted" };
-  const rows = [...new Set(seats.map((x) => x.row))];
-  const active = ["pending", "confirmed"].includes(booking.status);
-  const over = new Date(event.seating_end).getTime() < Date.now();
-
+export default async function BookingPage({ params }: { params: Promise<{ token: string }> }) {
+  const b = await getBookingByToken((await params).token);
+  if (!b) notFound();
+  const [s, guest] = await Promise.all([getSettings(), currentGuest()]);
+  const active = b.status === "pending" || b.status === "confirmed";
+  const own = guest?.phone === b.phone && guest.name.toLowerCase() === b.name.toLowerCase();
+  const sub = active && own ? await subscriptionState(guest!) : "none";
   return (
-    <div className="container">
-      {event.status === "cancelled" && (
-        <div className="notice notice-bad" style={{ marginTop: 16 }}>
-          <strong>Трансляция отменена.</strong> {event.status_note} Администратор свяжется с вами.
-        </div>
-      )}
-      {event.status === "postponed" && (
-        <div className="notice notice-warn" style={{ marginTop: 16 }}>
-          <strong>Матч перенесён.</strong> Новое время: {fmtWhen(event.starts_at)}. Если время не подходит, отмените бронь.
-        </div>
-      )}
-      {booking.status === "pending" && (
-        <div className="notice notice-warn" style={{ marginTop: 16 }}>
-          <strong>Заявка получена.</strong> Места удерживаются за вами. {s.manualReplyNote}
-        </div>
-      )}
-      <article className="ticket" aria-label="Электронный билет">
-        <div className="ticket-top">
-          <div className="ticket-brand">
-            <span>{s.barName}</span>
-            <span className={`badge badge-${st.tone}`}>{st.label}</span>
-          </div>
-          {event.is_demo && <span className="badge badge-demo" style={{ marginTop: 10 }}>Демо — не настоящая бронь</span>}
-          <div className="ticket-title">{event.title}</div>
-          <div className="muted small" style={{ color: "#cfe0d6" }}>
-            {[event.tournament, event.stage].filter(Boolean).join(" · ")}
-          </div>
-        </div>
-        <div className="ticket-perf" aria-hidden />
-        <div className="ticket-grid">
-          <div className="wide">
-            <div className="k">Начало</div>
-            <div className="v num" style={{ fontSize: 22 }}>{fmtWhen(event.starts_at)}</div>
-          </div>
-          <div>
-            <div className="k">Приход</div>
-            <div className="v num">{fmtTime(event.seating_start)}</div>
-          </div>
-          <div>
-            <div className="k">{rows.length > 1 ? "Ряды" : "Ряд"}</div>
-            <div className="v num">{rows.join(", ")}</div>
-          </div>
-          <div>
-            <div className="k">{seats.length > 1 ? "Места" : "Место"}</div>
-            <div className="v num">{rows.length > 1 ? seats.map((x) => `${x.row}-${x.number}`).join(", ") : seats.map((x) => x.number).join(", ")}</div>
-          </div>
-          <div>
-            <div className="k">Гости</div>
-            <div className="v num">{booking.guests}</div>
-          </div>
-          <div className="wide">
-            <div className="k">Гость</div>
-            <div style={{ fontWeight: 700 }}>{booking.name} · {guestsLabel(booking.guests)}</div>
-            <div className="small" style={{ color: "#cfe0d6" }}>{event.screen}</div>
-            {event.seat_price > 0 && <div className="small" style={{ color: "#cfe0d6" }}>Депозит: {fmtMoney(event.seat_price * seats.length)}</div>}
-          </div>
-        </div>
-        <div className="ticket-code">
-          <div>
-            <div className="k" style={{ fontSize: 11, letterSpacing: ".1em", color: "#a9c2b5", fontWeight: 700 }}>НОМЕР БРОНИ</div>
-            <div className="code">{booking.code}</div>
-          </div>
-          <div className="barcode" aria-hidden />
-        </div>
-      </article>
-      <TicketActions token={token} canCancel={active && !over} eventSlug={event.slug} isNew={sp.new === "1"} />
-      <p className="muted small" style={{ textAlign: "center", marginTop: 16 }}>
-        {s.address}. <Link href="/route">Маршрут от улицы до двери</Link>
-      </p>
+    <div className="wrap">
+      <div className="ok">
+        {active && <Icon name="ok" />}
+        <h1>{TITLE[b.status]}</h1>
+        {b.status === "confirmed" && <p><b>Место забронировано</b></p>}
+        {b.status === "pending" && <p>{s.manualReplyNote}</p>}
+        <p>{b.event.title}<br /><span className="muted">{eventWhenLine(b.event)}</span></p>
+        <p>{seatLines(b.seats).map((l) => <span key={l}>{l}<br /></span>)}</p>
+        {active && b.event.seat_price > 0 && <p style={{ color: "#ffd27d" }}>Депозит: {fmtMoney(b.event.seat_price * b.guests)}, оплачивается в баре</p>}
+        <p className="muted small">Номер брони <span className="num">{b.code}</span></p>
+        {b.status === "confirmed" && <p className="muted">Детали отправим в WhatsApp.</p>}
+      </div>
+      {b.event.status === "cancelled" && <div className="note"><b>Трансляция отменена.</b> {b.event.status_note}</div>}
+      {b.event.status === "postponed" && <div className="note"><b>Событие перенесено.</b> Новая дата указана выше.</div>}
+      {sub !== "none" && <Subscribe active={sub === "on"} />}
+      <Link className="btn" href="/my">Мои брони</Link>
+      <Link className="btn ghost" href="/menu">Посмотреть меню</Link>
+      {active && <a className="btn ghost" href={`/api/bookings/${b.token}/ics`}>Добавить в календарь</a>}
+      {active && !own && <CancelBooking token={b.token} />}
     </div>
   );
 }

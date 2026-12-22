@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { q1 } from "@/lib/db";
-import { getBoard } from "@/lib/admin";
-import { getHall } from "@/lib/queries";
+import { getBoard, getHallPlan } from "@/lib/admin";
 import { currentStaff, hasRole } from "@/lib/auth";
-import { fmtWhen, fmtTime } from "@/lib/format";
+import { fmtWhen, fmtTime, fmtMoney } from "@/lib/format";
 import { AdminBoard } from "@/components/admin/Board";
 import { ExtendMatch } from "@/components/admin/ExtendMatch";
 import { CopyLink } from "@/components/admin/CopyLink";
@@ -13,12 +12,12 @@ export default async function EventBoardPage({ params, searchParams }: { params:
   const id = Number((await params).id);
   const sp = await searchParams;
   const u = (await currentStaff())!;
-  const ev = await q1<{ id: number; slug: string; title: string; hall_id: number; starts_at: Date; seating_start: Date; seating_end: Date; status: string; status_note: string | null; seating_mode: string; is_demo: boolean }>(
-    `SELECT id, slug, title, hall_id, starts_at, seating_start, seating_end, status, status_note, seating_mode, is_demo FROM events WHERE id = $1`,
+  const ev = await q1<{ id: number; slug: string; title: string; hall_id: number; starts_at: Date; seating_start: Date; seating_end: Date; status: string; status_note: string | null; seating_mode: string; is_demo: boolean; seat_price: number; game_enabled: boolean }>(
+    `SELECT id, slug, title, hall_id, starts_at, seating_start, seating_end, status, status_note, seating_mode, is_demo, seat_price, game_enabled FROM events WHERE id = $1`,
     [id],
   );
   if (!ev) notFound();
-  const [board, hall] = await Promise.all([getBoard(id), getHall(ev.hall_id)]);
+  const [board, hall] = await Promise.all([getBoard(id), getHallPlan(ev.hall_id)]);
   const canManage = hasRole(u, "hall_admin");
   return (
     <>
@@ -28,6 +27,7 @@ export default async function EventBoardPage({ params, searchParams }: { params:
           <div className="muted">
             {fmtWhen(ev.starts_at)} · посадка {fmtTime(ev.seating_start)}–{fmtTime(ev.seating_end)}
             {ev.is_demo && <span className="badge badge-demo" style={{ marginLeft: 8 }}>демо</span>}
+            {ev.seat_price > 0 && <span className="badge badge-warn" style={{ marginLeft: 8 }}>депозит {fmtMoney(ev.seat_price)} с человека</span>}
           </div>
         </div>
         <div className="actions">
@@ -35,6 +35,11 @@ export default async function EventBoardPage({ params, searchParams }: { params:
             Открыть на сайте
           </Link>
           <CopyLink path={`/events/${ev.slug}`} label="Скопировать ссылку" />
+          {ev.game_enabled && (
+            <Link className="btn btn-ghost btn-sm" href={`/admin/events/${ev.id}/game`}>
+              Угадай счёт
+            </Link>
+          )}
           {hasRole(u, "marketer") && (
             <Link className="btn btn-ghost btn-sm" href={`/admin/events/${ev.id}/edit`}>
               Изменить событие
@@ -57,7 +62,8 @@ export default async function EventBoardPage({ params, searchParams }: { params:
       <div style={{ marginTop: 12 }}>
         <AdminBoard
           eventId={ev.id}
-          hall={{ width: hall.width, height: hall.height, layout: hall.layout }}
+          hall={hall}
+          startsAt={ev.starts_at.toISOString()}
           initial={JSON.parse(JSON.stringify(board))}
           canManage={canManage}
           focusBooking={sp.booking ? Number(sp.booking) : null}

@@ -1,58 +1,47 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import { checkContact, ContactFields, post } from "./GuestForm";
 
-export function WaitlistForm({ eventId, defaultSize = 2 }: { eventId: number; defaultSize?: number }) {
-  const [f, setF] = useState({ name: "", phone: "", groupSize: defaultSize, comment: "", consent: false });
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+/** Все места заняты: гость оставляет контакт, администратор зовёт, если кто-то отменил бронь. */
+export function WaitlistForm({ eventId }: { eventId: number }) {
+  const [c, setC] = useState({ name: "", phone: "" });
+  const [size, setSize] = useState(2);
   const [err, setErr] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  if (state === "done") return <div className="note" role="status"><b>Ты в листе ожидания.</b> Если место освободится, администратор напишет тебе.</div>;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErr(null);
-    if (!f.consent) return setErr("Нужно согласие на обработку данных");
+    const bad = checkContact(c);
+    if (bad) return setErr(bad);
     setState("busy");
-    const r = await fetch("/api/waitlist", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventId, ...f, consent: true }),
-    }).catch(() => null);
-    if (r?.ok) setState("done");
-    else {
-      setState("idle");
-      setErr((await r?.json().catch(() => null))?.message ?? "Не удалось отправить. Попробуйте ещё раз.");
-    }
+    const r = await post("/api/waitlist", { eventId, name: c.name, phone: `+7${c.phone}`, groupSize: size, consent: true });
+    setState(r.ok ? "done" : "idle");
+    setErr(r.ok ? null : r.message);
   };
-  if (state === "done")
-    return (
-      <div className="notice notice-ok" role="status">
-        Вы в листе ожидания. Если место освободится, администратор свяжется с вами по телефону.
-      </div>
-    );
   return (
-    <form className="card stack" onSubmit={submit} id="waitlist">
-      <h2 className="section-title" style={{ margin: 0, fontSize: 22 }}>Лист ожидания</h2>
-      <div className="field">
-        <label htmlFor="wl-name">Имя</label>
-        <input id="wl-name" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+    <form className="card" style={{ gap: 12 }} onSubmit={submit} noValidate>
+      <h3>Все места заняты</h3>
+      <p className="muted small">Оставь контакт: если кто-то отменит бронь, администратор предложит место тебе.</p>
+      <ContactFields id="wl" value={c} onChange={setC} />
+      <div className="row between">
+        <span>Сколько вас</span>
+        <div className="qty">
+          <button type="button" aria-label="Меньше" onClick={() => setSize(Math.max(1, size - 1))}>−</button>
+          <b>{size}</b>
+          <button type="button" aria-label="Больше" onClick={() => setSize(Math.min(20, size + 1))}>+</button>
+        </div>
       </div>
-      <div className="field">
-        <label htmlFor="wl-phone">Телефон с кодом страны</label>
-        <input id="wl-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+7 701 123 45 67" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required />
-      </div>
-      <div className="field">
-        <label htmlFor="wl-size">Сколько вас</label>
-        <input id="wl-size" type="number" min={1} max={30} value={f.groupSize} onChange={(e) => setF({ ...f, groupSize: Number(e.target.value) })} />
-      </div>
-      <label className="check">
-        <input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
-        <span>
-          Согласен(на) на обработку имени и телефона для связи. <Link href="/rules#privacy">Подробнее</Link>
-        </span>
-      </label>
-      {err && <div className="notice notice-bad small" role="alert">{err}</div>}
-      <button className="btn btn-primary" disabled={state === "busy"}>
-        {state === "busy" ? "Отправляем…" : "Оставить контакт"}
-      </button>
+      {err && <p className="err" role="alert">{err}</p>}
+      <button className="btn" disabled={state === "busy"}>Встать в лист ожидания</button>
+      <Consent action="Встать в лист ожидания" />
     </form>
+  );
+}
+
+export function Consent({ action }: { action: string }) {
+  return (
+    <p className="muted small">
+      Нажимая «{action}», ты соглашаешься на обработку имени и телефона. <a href="/rules#privacy">Подробнее</a>
+    </p>
   );
 }
