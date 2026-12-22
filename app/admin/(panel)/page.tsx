@@ -30,7 +30,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         </Link>
       </div>
       <div className="table-wrap">
-        <table className="t">
+        <table className="t cards">
           <thead>
             <tr>
               <th>Начало</th>
@@ -59,10 +59,10 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                   <div className="muted small">{e.seating_mode === "free" ? "без брони" : e.booking_open ? "бронь открыта" : "бронь закрыта"}</div>
                 </td>
                 <td className="num">
-                  {e.bookings} · {e.people}
+                  броней {e.bookings} · мест {e.people}
                   {e.pending > 0 && <div className="st-pending small">заявок: {e.pending}</div>}
                 </td>
-                <td className="num">{e.waitlist || "—"}</td>
+                <td className="num">{e.waitlist > 0 ? <>ждут: {e.waitlist}</> : null}</td>
                 <td>
                   <div className="actions">
                     <Link className="btn btn-primary btn-sm" href={`/admin/events/${e.id}`}>

@@ -13,11 +13,13 @@
   --muted: #a9b8ab;
   --bad: #ff8a75;
   --disp: "Unbounded", "Arial Black", sans-serif;
-  --body: -apple-system, "Golos Text", system-ui, Roboto, Arial, sans-serif;
+  --body: "Golos Text", system-ui, Roboto, Arial, sans-serif;
   --nav: 60px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --col: min(100vw, 460px);
 }
+/* На iPhone и iPad текст набран системным San Francisco, как в брендбуке; на остальных — Golos Text */
+@supports (-webkit-touch-callout: none) { :root { --body: -apple-system, system-ui, sans-serif; } }
 * { box-sizing: border-box; }
 html { background: #0a100b; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
@@ -122,10 +124,12 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .legend { display: flex; gap: 16px; justify-content: center; font-size: 14px; color: var(--muted); } .legend span { display: inline-flex; gap: 6px; align-items: center; }
 .legend i { width: 18px; height: 18px; border-radius: 4px 4px 2px 2px; font-style: normal; font-size: 12px; line-height: 16px; text-align: center; border: 1px solid #5fae78; background: #1f5c37; } .legend i.x { border-color: var(--line); background: var(--surf2); } .legend i.s { background: var(--cream); border-color: var(--cream); }
 .zphoto { aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; width: 100%; } div.zphoto { display: grid; place-items: center; border: 1px dashed var(--line); color: var(--muted); font-size: 14px; aspect-ratio: 16 / 5; }
+.bar .small { max-height: 4.6em; overflow-y: auto; }
 .bar { position: sticky; bottom: calc(var(--nav) + var(--safe-b)); z-index: 4; margin: 0 -16px -28px; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--line); display: grid; gap: 8px; }
 
 /* Нижняя шторка */
-.shade { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 7; border: 0; width: 100%; padding: 0; }
+.shade { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 7; touch-action: none; }
+html.locked { overflow: hidden; }
 .sheet { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; max-width: 460px; max-height: 88vh; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; z-index: 8; background: var(--surf); border-top: 4px solid var(--cream); padding: 16px 16px calc(16px + var(--safe-b)); display: grid; gap: 12px; }
 .view { position: relative; height: 150px; background: linear-gradient(180deg, #080d09, #1b271e); overflow: hidden; border-radius: 2px; }
 .view .scr { position: absolute; top: 14px; aspect-ratio: 16 / 9; background: linear-gradient(135deg, #2f9a57, #124325); border: 2px solid var(--cream); box-shadow: 0 0 28px rgba(244, 246, 233, 0.35); }
@@ -159,5 +163,15 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 details { border-bottom: 1px solid var(--line); } summary { font-weight: 600; cursor: pointer; padding: 14px 0; } details p { padding-bottom: 14px; color: var(--muted); }
 
 /* Низкий экран в альбомной ориентации */
-@media (max-height: 480px) and (orientation: landscape) { .home-photo { aspect-ratio: 16 / 6; } .sheet { max-height: 96dvh; } .view { height: 110px; } }
+@media (max-height: 480px) and (orientation: landscape) { .home-photo { aspect-ratio: 16 / 6; } .sheet { max-height: 96dvh; } }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up 0.18s ease-out; } @keyframes up { from { transform: translate(-50%, 24px); opacity: 0; } } }
+
+/* Телефон на боку: шапка уезжает, выбор и кнопка в одну строку, чтобы схема оставалась видна */
+@media (max-height: 480px) and (orientation: landscape) {
+  .top { position: static; }
+  .nav { --nav: 46px; }
+  .bar { bottom: calc(46px + var(--safe-b)); grid-template-columns: 1fr auto; align-items: center; padding: 6px 16px; }
+  .bar .small { max-height: 3em; }
+  .bar .btn { width: auto; }
+  .seat { scroll-margin: 20px 0 120px; }
+}

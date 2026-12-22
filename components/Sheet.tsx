@@ -11,8 +11,10 @@ export function Sheet({ title, onClose, children }: { title: React.ReactNode; on
     ref.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("keydown", key);
+    document.documentElement.classList.add("locked"); // страница под шторкой не прокручивается
     return () => {
       document.removeEventListener("keydown", key);
+      document.documentElement.classList.remove("locked");
       before?.focus?.({ preventScroll: true });
     };
   }, []);

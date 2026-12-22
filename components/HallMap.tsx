@@ -96,11 +96,12 @@ export function SeatView({ seat }: { seat: HallSeat }) {
   const own = seat.row === 21;
   const d = seat.distance ?? 6;
   const w = own ? 44 : Math.max(28, 82 - d * 6);
+  // Размер в пикселях, а не в процентах: на широком экране зрители впереди не закрывают картинку
   const shift = own ? 0 : seat.zone === "trib" ? (3 - seat.number) * 5 : seat.zone === "f2" ? 8 : 0;
   const heads = seat.zone === "trib" ? Math.min(seat.row - 1, 3) : 0;
   return (
     <div className="view" role="img" aria-label="Примерный вид на экран с этого места">
-      <div className="scr" style={{ width: `${w}%`, left: `${(100 - w) / 2 + shift}%` }} />
+      <div className="scr" style={{ width: w * 3.2, left: `calc(50% - ${w * 1.6}px + ${shift}%)` }} />
       <div className="heads">
         {Array.from({ length: heads }, (_, i) => <div key={i} style={{ opacity: 0.5 + i * 0.2 }}>{[1, 2, 3, 4, 5].map((k) => <i key={k} />)}</div>)}
       </div>

@@ -16,7 +16,7 @@
   --bad: #ef6a5b;
   --info: #7cc4ff;
   --radius: 14px;
-  --font: -apple-system, "Golos Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Unbounded", "Arial Black", sans-serif;
   --header-h: 56px;
   color-scheme: dark;
@@ -278,3 +278,12 @@ table.t tr:hover td { background: rgba(255,255,255,.02); }
 }
 .admin select, .admin input:not([type="checkbox"]):not([type="radio"]), .admin textarea { font-size: 16px; }
 .admin-top .logo { min-height: 40px; } .admin-top .logo img { height: 30px; }
+@media (max-width: 700px) {
+  /* Список матчей — карточками: название первым, без прокрутки вбок */
+  table.cards thead { display: none; }
+  table.cards, table.cards tbody { display: block; }
+  table.cards tr { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.cards td { display: block; padding: 0; border: 0; white-space: normal !important; }
+  table.cards td:nth-child(2) { order: -1; flex: 1 0 100%; font-size: 16px; }
+  table.cards td:nth-child(1), table.cards td:last-child { flex: 1 0 100%; }
+}

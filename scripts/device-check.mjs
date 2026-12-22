@@ -127,7 +127,7 @@ async function visit(ctx, dev, slugs, report) {
   let step = "";
   const push = (level, rule, text) => report.push({ device: dev.name, os: dev.os, step, level, rule, text });
   page.on("pageerror", (e) => push("error", "Ошибка скрипта", e.message));
-  page.on("console", (m) => m.type() === "error" && !/net::ERR_ABORTED/.test(m.text()) && push("error", "Ошибка в консоли", m.text().slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && !/net::ERR_ABORTED/.test(m.text()) && push("error", "Ошибка в консоли", `${m.text().slice(0, 200)} ${m.location().url ?? ""}`));
   page.on("response", (r) => r.status() >= 500 && push("error", "Ошибка сервера", `${r.status()} ${r.url()}`));
   let n = 0;
   const look = async (label, full = true) => {
