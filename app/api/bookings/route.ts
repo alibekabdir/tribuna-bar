@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { confirmHold } from "@/lib/booking";
 import { badRequest } from "@/lib/errors";
 import { guestKeys, route, readJson } from "@/lib/http";
 import { signInGuest } from "@/lib/guest";
 import { normalizePhone } from "@/lib/format";
+import { sendBookingNotice } from "@/lib/notify";
 
 const Body = z.object({
   holdId: z.string().uuid(),
@@ -32,6 +34,7 @@ export async function POST(req: Request) {
     });
     // Имя и телефон запоминаются: при следующих бронях подставятся сами, а «Мои брони» откроются без входа
     await signInGuest({ name: parsed.data.name.trim(), phone: normalizePhone(parsed.data.phone)! });
+    after(() => sendBookingNotice(b.token)); // гость ответа WhatsApp не ждёт
     return { code: b.code, token: b.token, status: b.status };
   });
 }

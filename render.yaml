@@ -20,6 +20,9 @@ services:
       # Общий пароль демо-входов в /admin — Render сгенерирует его сам (Environment → DEMO_PASSWORD)
       - key: DEMO_PASSWORD
         generateValue: true
+      # Номер WhatsApp, куда приходят данные новых броней. Значение задаётся в Render, не в репозитории
+      - key: BOOKING_WHATSAPP
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: tribuna-db
