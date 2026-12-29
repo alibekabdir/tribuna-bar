@@ -161,6 +161,13 @@ async function visit(ctx, dev, slugs, report) {
   try {
     await go("/", "Главная");
     await go("/afisha", "Афиша");
+    await page.locator(".calb").tap();
+    await look("Афиша, календарь", false);
+    if (!(await page.locator(".cal button:not([disabled])").count())) await page.locator(".sheet .arr").nth(1).tap();
+    await page.locator(".cal button:not([disabled])").first().tap();
+    await page.locator("text=Весь месяц").tap();
+    await page.locator(".sch-nav .arr").nth(1).tap();
+    await look("Афиша, следующий месяц");
     await go(`/events/${slugs.event}`, "Событие");
     if (slugs.full) await go(`/events/${slugs.full}`, "Все места заняты");
     // Сквозная бронь
@@ -235,7 +242,13 @@ async function main() {
   // Какие события есть на сайте: берём первое со свободными местами, заполненное и с игрой
   const p = await chrome.newPage();
   await p.goto(`${URL_}/afisha`, { waitUntil: "load" });
-  const evs = await p.$$eval(".ev", (a) => a.map((e) => ({ slug: e.getAttribute("href").split("/").pop(), text: e.textContent })));
+  const evs = [];
+  for (let m = 0; m < 12; m++) {
+    evs.push(...(await p.$$eval(".sch > .day .tk", (a) => a.map((e) => ({ slug: e.querySelector("h4 a").getAttribute("href").split("/").pop(), text: e.textContent })))));
+    const next = p.locator(".sch-nav .arr").nth(1);
+    if (await next.isDisabled()) break;
+    await next.click();
+  }
   const event = (evs.find((e) => /Осталось/.test(e.text) && /Депозит/.test(e.text)) ?? evs.find((e) => /Осталось/.test(e.text)))?.slug;
   if (!event) throw new Error("В афише нет события со свободными местами — проверять бронь не на чем");
   await p.goto(`${URL_}/menu`, { waitUntil: "load" });

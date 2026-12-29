@@ -1,5 +1,5 @@
 import type { EventCard } from "@/lib/queries";
-import { eventWhen, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { sportStyle } from "@/lib/sports";
 
 type E = Pick<EventCard, "sport" | "poster_url" | "tournament_poster" | "title">;
@@ -25,13 +25,12 @@ export function SeatsLeft({ e }: { e: Pick<EventCard, "status" | "seating_mode" 
   return <span className={`left ${n <= 15 ? "few" : ""}`}>Осталось {n} {plural(n, "место", "места", "мест")}</span>;
 }
 
-export function When({ e }: { e: Pick<EventCard, "starts_at" | "time_known"> }) {
-  const w = eventWhen(e);
-  return (
-    <>
-      {w.date}{w.time ? `, ${w.time}` : ""}
-      <br />
-      <span className="muted">{w.day}</span>
-    </>
-  );
+/** Куда ведёт кнопка события и что на ней написано. */
+export function bookingAction(e: Pick<EventCard, "slug" | "status" | "seating_mode" | "booking_open" | "free_seats">) {
+  const page = `/events/${e.slug}`;
+  if (e.status !== "cancelled" && e.seating_mode === "seats" && e.booking_open)
+    return e.free_seats > 0
+      ? { kind: "book", href: `${page}/seats`, short: "Выбрать место", long: "Выбрать место" }
+      : { kind: "more", href: page, short: "Лист ожидания", long: "Встать в лист ожидания" };
+  return { kind: "more", href: page, short: "Подробнее", long: "Подробнее" };
 }

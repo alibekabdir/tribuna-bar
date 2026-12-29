@@ -12,7 +12,7 @@ import { DEMO_MENU } from "./demo-menu";
  */
 
 /** Меняется при каждом изменении состава демоданных: стенд перезагрузит их при старте. */
-export const SEED_VERSION = "2026-12-22";
+export const SEED_VERSION = "2026-12-29";
 
 // ---- Зал по ТЗ от 14.12.2026: 53 места в трёх зонах ---------------------------
 // Координаты — план для схемы администратора. Точное расположение мест нужно
@@ -88,6 +88,7 @@ async function seed(c: PoolClient) {
   // Примеры событий из прототипа. Даты сдвинуты к текущему дню, поэтому все помечены is_demo.
   type Ev = { slug: string; sport: string; title: string; stage: string; start: Date; text: string; duration?: number; deposit?: number; game?: boolean; noTime?: boolean; busy: number };
   const evs: Ev[] = [
+    { slug: "khl-barys-akbars", sport: "hockey", title: "Барыс — Ак Барс", stage: "КХЛ, регулярный чемпионат", start: at(1, 19), busy: 0.34, text: "Домашний матч столичной команды на главном экране." },
     { slug: "inter-liverpool", sport: "football", title: "Интер — Ливерпуль", stage: "Лига чемпионов, 7-й тур", start: at(2, 1), busy: 0.62, text: "Два клуба с большой европейской историей решают, кто пойдёт дальше напрямую." },
     { slug: "mu-bayern", sport: "football", title: "Манчестер Юнайтед — Бавария", stage: "Лига чемпионов, 7-й тур", start: at(3, 1), busy: 0.62, deposit: 10000, game: true, text: "Главная вывеска тура. За 30 минут до начала ведущий заводит трибуну и проводит розыгрыш по номерам мест." },
     { slug: "ps-turnir", sport: "playstation", title: "Турнир по PlayStation", stage: "Мероприятие TRIBUNA BAR", start: at(3, 19), busy: 0.34, text: "Двое играют на большом экране, трибуна болеет, ведущий комментирует. Победитель забирает пивной сет на команду. Запись игроков у администратора." },
@@ -100,6 +101,11 @@ async function seed(c: PoolClient) {
     { slug: "iem-cs2", sport: "esports", title: "IEM Kraków: Counter-Strike 2", stage: "Групповой этап", start: at(10, 19), busy: 0.34, noTime: true, text: "Крупный турнир по CS2 на большом экране. Ставим матч дня после объявления сетки." },
     { slug: "liverpool-everton", sport: "football", title: "Ливерпуль — Эвертон", stage: "АПЛ, 23-й тур", start: at(12, 17, 30), busy: 0.34, text: "Мерсисайдское дерби открывает тур. Начинаем сразу с открытия бара." },
     { slug: "city-arsenal", sport: "football", title: "Манчестер Сити — Арсенал", stage: "АПЛ, 23-й тур", start: at(13, 21, 30), busy: 0.62, game: true, text: "Матч за верх таблицы." },
+    { slug: "nba-lakers-celtics", sport: "basketball", title: "Лейкерс — Бостон", stage: "НБА, регулярный чемпионат", start: at(15, 8), busy: 0.2, text: "Классика НБА за завтраком." },
+    { slug: "real-barca", sport: "football", title: "Реал Мадрид — Барселона", stage: "Суперкубок Испании, финал", start: at(18, 0), busy: 0.62, deposit: 10000, text: "Эль-Класико в финале." },
+    { slug: "tennis-final", sport: "tennis", title: "Финал мужского турнира", stage: "Теннис, серия ATP", start: at(20, 14), busy: 0.2, text: "Большой теннис на большом экране." },
+    { slug: "chelsea-tottenham", sport: "football", title: "Челси — Тоттенхэм", stage: "АПЛ, 24-й тур", start: at(23, 21, 30), busy: 0.34, text: "Лондонское дерби." },
+    { slug: "ufc-fight-night", sport: "mma", title: "UFC Fight Night", stage: "Главный кард", start: at(27, 21), busy: 0.34, text: "Вечер единоборств на главном экране." },
   ];
   const ids = [...seatIds.values()];
   const firstBookings: number[] = [];

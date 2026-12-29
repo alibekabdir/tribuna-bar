@@ -88,10 +88,43 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .chip[aria-pressed="true"] { background: var(--cream); border-color: var(--cream); color: var(--green); font-weight: 600; }
 .q { width: 100%; min-height: 44px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--cream); font-size: 16px; padding: 6px 0; -webkit-appearance: none; appearance: none; }
 .q::placeholder { color: var(--muted); } .q:focus { outline: 0; border-color: var(--lime); }
-.evs { display: grid; gap: 12px; }
-.ev { display: grid; grid-template-columns: 112px minmax(0, 1fr); background: var(--surf); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; text-decoration: none; }
-.ev-b { padding: 12px; display: grid; gap: 6px; align-content: start; }
-.ev-b h2 { font-size: 14px; line-height: 1.25; }
+.afisha {
+  --bg: #1b4f2e; --surf: #225a37; --surf2: #2a6540; --line: rgba(244, 246, 233, 0.26); --muted: #c5d4c5; --lime: #cfd986;
+  background: var(--bg); min-height: calc(100vh - 114px); padding-bottom: 28px;
+}
+/* Главное событие: почти весь первый экран, снизу видно начало расписания */
+.hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 72px; padding: 16px; min-height: calc(100vh - 114px - 84px); min-height: calc(100svh - 114px - var(--safe-b) - 84px); max-height: 760px; overflow: hidden; background: #0c1a11; }
+.hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .hero > img.stock { object-position: 50% 30%; }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(8, 24, 14, 0.62) 0, rgba(8, 24, 14, 0.08) 26%, rgba(10, 34, 19, 0.72) 58%, #1b4f2e 100%); }
+.hero > div { position: relative; z-index: 2; }
+.hero-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .hero-top b { font: 900 13px/1.2 var(--disp); text-transform: uppercase; color: var(--lime); }
+.hero-b { display: grid; gap: 12px; } .hero-l { font-weight: 600; }
+.hero h2 { font-size: clamp(24px, 8vw, 36px); line-height: 1.06; } .hero h2 a { text-decoration: none; } .hero h2 span { display: block; }
+.hero-w { display: flex; align-items: center; gap: 14px; padding-top: 12px; border-top: 2px dashed rgba(244, 246, 233, 0.45); }
+.hero-t { font: 900 clamp(38px, 13vw, 56px)/1 var(--disp); color: var(--lime); font-variant-numeric: tabular-nums; } .hero-w p { font-size: 15px; line-height: 1.35; }
+.hero .btn, .afisha .tk-go.book { background: var(--lime); color: #143c22; }
+/* Расписание: строки как в кинотеатре, справа корешок билета */
+.sch { padding: 22px 16px 0; display: grid; gap: 14px; } .sch-a { height: 0; margin-bottom: -14px; scroll-margin-top: calc(54px + env(safe-area-inset-top, 0px)); } .sch > * { min-width: 0; }
+.sch-nav { position: sticky; top: calc(54px + env(safe-area-inset-top, 0px)); z-index: 3; background: var(--bg); margin: 0 -16px; padding: 6px 16px 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); } .sch-nav > * { min-width: 0; }
+.mon { display: flex; align-items: center; } .mon b { flex: 1; text-align: center; font: 900 15px/1.2 var(--disp); text-transform: uppercase; }
+.arr { width: 44px; height: 44px; padding: 0 0 4px; background: none; border: 1px solid var(--line); border-radius: 4px; font-size: 26px; line-height: 1; } .arr:disabled { opacity: 0.35; cursor: default; }
+.calb { margin-left: 8px; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line); border-radius: 4px; font-size: 15px; } .calb svg { width: 20px; height: 20px; color: var(--lime); }
+.afisha .chip { background: none; } .afisha .chip[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: #143c22; }
+.day { padding-top: 6px; } .day h3 { font-size: 17px; color: var(--lime); } .day h3 span { font: 400 15px/1.2 var(--body); color: var(--cream); text-transform: none; margin-left: 4px; }
+.day ul { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.tk { display: grid; grid-template-columns: 62px minmax(0, 1fr) 88px; gap: 10px; border-bottom: 1px solid var(--line); padding: 12px 0; } .tk.off { grid-template-columns: 62px minmax(0, 1fr); }
+.tk.off:has(.tk-go) { grid-template-columns: 62px minmax(0, 1fr) 88px; }
+.tk-t { display: grid; align-content: start; font-size: 12px; line-height: 1.25; color: var(--muted); } .tk-t b { font: 900 17px/1.2 var(--disp); letter-spacing: -0.02em; color: var(--cream); font-variant-numeric: tabular-nums; }
+.tk-b { display: grid; gap: 4px; align-content: start; font-size: 14px; line-height: 1.35; } .tk-s { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.tk-s i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(244, 246, 233, 0.6); flex: none; }
+.tk h4 { margin: 0; font: 600 16px/1.25 var(--body); overflow-wrap: break-word; } .tk h4 a { text-decoration: none; display: block; padding: 10px 0; margin: -8px 0; } .tk-st { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; }
+.tk-go { align-self: center; min-height: 56px; display: grid; place-items: center; text-align: center; padding: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; text-decoration: none; border-radius: 4px; }
+.tk-go.book { -webkit-mask: radial-gradient(circle 6px at 0 50%, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 6px at 100% 50%, transparent 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 6px at 0 50%, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 6px at 100% 50%, transparent 98%, #000) 100% 0 / 51% 100% no-repeat; }
+.tk-go.more { border: 1px solid var(--line); }
+.empty { display: grid; gap: 12px; padding: 10px 0; } .past { border-top: 1px solid var(--line); border-bottom: 0; } .past .day { padding-bottom: 16px; } .afisha .past p { padding-bottom: 0; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; } .cal span { font-size: 13px; color: var(--muted); }
+.cal button { min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: var(--cream); color: #1b4f2e; font-weight: 600; font-variant-numeric: tabular-nums; } .cal button:disabled { background: none; color: var(--muted); font-weight: 400; cursor: default; }
+.cal button[aria-current] { border-color: var(--lime); box-shadow: 0 0 0 1px var(--lime); } .cal button[aria-pressed="true"] { background: var(--lime); }
 .poster { position: relative; display: flex; align-items: flex-start; padding: 8px; min-height: 128px; background: linear-gradient(160deg, var(--c1), var(--c2)); overflow: hidden; }
 .poster > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .kind { position: relative; z-index: 1; font-weight: 600; font-size: 12px; line-height: 1.15; padding: 4px 6px; border-radius: 2px; }
@@ -174,4 +207,16 @@ details { border-bottom: 1px solid var(--line); } summary { font-weight: 600; cu
   .bar .small { max-height: 3em; }
   .bar .btn { width: auto; }
   .seat { scroll-margin: 20px 0 120px; }
+  .hero { gap: 14px; min-height: 0; max-height: none; padding: 12px 16px; }
+  .hero-b { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: end; } .hero-l, .hero h2 { grid-column: 1 / -1; }
+  .hero h2 { font-size: 21px; } .hero h2 span { display: inline; } .hero-t { font-size: 30px; } .hero-w { gap: 10px; padding-top: 8px; } .hero-w p { font-size: 13px; }
+  .hero .btn { width: auto; min-height: 44px; font-size: 15px; }
+  .sch-a { scroll-margin-top: 0; }
+  .sch-nav { top: 0; grid-template-columns: auto minmax(0, 1fr); padding: 4px 16px; } .sch-nav .chips { margin: 0 -16px 0 0; padding-left: 0; }
+  .sch-nav .mon b { width: 104px; font-size: 12px; } .calb { font-size: 0; gap: 0; }
+}
+/* Невысокий телефон (iPhone SE первого поколения): кнопка баннера видна без прокрутки */
+@media (max-height: 580px) and (orientation: portrait) {
+  .hero { gap: 20px; padding: 12px 16px; min-height: 0; } .hero-b { gap: 8px; }
+  .hero h2 { font-size: 22px; } .hero-t { font-size: 32px; } .hero-w { gap: 10px; padding-top: 8px; } .hero-w p { font-size: 13px; }
 }

@@ -1,4 +1,5 @@
 import { q, q1 } from "./db";
+import { localDayRange } from "./format";
 
 export type EventCard = {
   id: number;
@@ -46,18 +47,23 @@ const CARD_SELECT = `
               AND (c.kind <> 'hold' OR c.expires_at > now())))::int AS free_seats
     FROM events e LEFT JOIN tournaments t ON t.id = e.tournament_id`;
 
-/** Опубликованные трансляции, которые ещё не закончились. Перенесённые и отменённые тоже видны по ссылке. */
-export async function listUpcoming(opts: { from?: Date; to?: Date; sport?: string; includeCancelled?: boolean } = {}) {
-  return q<EventCard>(
-    `${CARD_SELECT}
-     WHERE e.status IN ('published','postponed'${opts.includeCancelled ? ",'cancelled'" : ""})
-       AND e.seating_end > now()
-       AND ($1::timestamptz IS NULL OR e.starts_at >= $1)
-       AND ($2::timestamptz IS NULL OR e.starts_at < $2)
-       AND ($3::text IS NULL OR e.sport = $3)
+export type ScheduleEvent = EventCard & { over: boolean };
+
+/** Расписание: все предстоящие события и прошедшие с начала текущего месяца (по Астане). Отменённые видны с пометкой. */
+export async function listSchedule(today: string) {
+  const monthStart = localDayRange(`${today.slice(0, 7)}-01`)[0];
+  return q<ScheduleEvent>(
+    `${CARD_SELECT.replace("SELECT e.id,", "SELECT e.seating_end <= now() AS over, e.id,")}
+     WHERE e.status IN ('published','postponed','cancelled') AND (e.seating_end > now() OR e.starts_at >= $1)
      ORDER BY e.starts_at, e.sort_order`,
-    [opts.from ?? null, opts.to ?? null, opts.sport ?? null],
+    [monthStart],
   );
+}
+
+/** Главное событие афиши: ближайшая незавершённая трансляция. Квизы и турниры бара — не трансляции, их берём, только если больше нечего показать. */
+export function pickHero<T extends Pick<ScheduleEvent, "over" | "status" | "sport">>(events: T[]): T | undefined {
+  const next = events.filter((e) => !e.over && e.status !== "cancelled");
+  return next.find((e) => e.sport !== "bar" && e.sport !== "playstation") ?? next[0];
 }
 
 export async function getEventBySlug(slug: string, includeDraft = false) {

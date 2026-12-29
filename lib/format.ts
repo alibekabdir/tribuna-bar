@@ -103,6 +103,24 @@ export function dayWords(d: Date | string) {
   return isNight(d) ? `ночь ${FROM[(w + 6) % 7]} ${TO[w]}` : DAY[w];
 }
 
+/** «среда» — календарный день недели, без пометки про ночь */
+export const weekdayWord = (d: Date | string) => DAY[new Date(toDate(d).getTime() + TZ_OFFSET_HOURS * 3600e3).getUTCDay()];
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---- Месяцы расписания, «YYYY-MM»
+const MONTH = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+const MONTH_IN = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"];
+export const monthName = (ym: string) => `${MONTH[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+export const monthIn = (ym: string) => `в ${MONTH_IN[Number(ym.slice(5, 7)) - 1]}`;
+export const addMonths = (ym: string, n: number) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+/** Дни месяца для календаря: пустые клетки до первого числа, неделя с понедельника */
+export function monthGrid(ym: string): (string | null)[] {
+  const [y, m] = ym.split("-").map(Number);
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return [...Array<null>(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
+}
+
 /** Части даты события. Если время ещё неизвестно — только дата и день недели. */
 export function eventWhen(e: { starts_at: Date | string; time_known: boolean }) {
   return { date: fmtDate(e.starts_at), time: e.time_known ? fmtTime(e.starts_at) : null, day: dayWords(e.starts_at) };
