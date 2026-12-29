@@ -24,6 +24,16 @@ async function main() {
       console.log(`demo:refresh — актуально (впереди матчей: ${upcoming})`);
       return;
     }
+    // Бар уже внёс своё: событие или фото. Стирать нельзя, даже если примеры устарели
+    const own = await pool.query(
+      `SELECT 1 FROM events WHERE NOT is_demo OR poster_url LIKE '/uploads/%'
+       UNION ALL SELECT 1 FROM tournaments WHERE poster_url LIKE '/uploads/%'
+       UNION ALL SELECT 1 FROM menu_items WHERE photo_url LIKE '/uploads/%' LIMIT 1`,
+    );
+    if (own.rowCount) {
+      console.log("demo:refresh — пропущено: в базе есть события или фото бара");
+      return;
+    }
     const c = await pool.connect();
     try {
       await c.query("BEGIN");

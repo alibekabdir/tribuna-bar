@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SPORTS } from "@/lib/sports";
-import { adminApi, isoToLocalInput, localInputToIso, uploadImage } from "./api";
+import { adminApi, isoToLocalInput, localInputToIso } from "./api";
+import { PhotoField } from "./PhotoField";
 
 export type EventFormValue = {
   id?: number;
@@ -49,6 +50,7 @@ function slugify(title: string, startsLocal: string) {
 
 export function EventForm({ initial, tournaments, canPublish = true }: { initial: EventFormValue | null; tournaments: { id: number; name: string }[]; canPublish?: boolean }) {
   const router = useRouter();
+  const [saves, setSaves] = useState(0); // после сохранения поле с фото убирает напоминание
   const isNew = !initial?.id;
   const [v, setV] = useState(() => {
     const now = new Date(Date.now() + 86400e3);
@@ -151,6 +153,7 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
       return;
     }
     if (!r.ok) return setMsg({ text: r.data.message ?? "Ошибка", bad: true });
+    setSaves((n) => n + 1);
     setMsg({ text: postpone ? "Матч перенесён. Гости видят новое время по прежней ссылке." : "Сохранено" });
     setPostpone(false);
     if (isNew) router.push(`/admin/events/${(r.data as { id: number }).id}/edit`);
@@ -262,32 +265,10 @@ export function EventForm({ initial, tournaments, canPublish = true }: { initial
       </div>
 
       <div className="card form-grid cols-2">
-        {field(
-          "Афиша (обложка)",
-          <div className="stack" style={{ gap: 6 }}>
-            {v.poster_url && <img src={v.poster_url} alt="" style={{ maxHeight: 140, borderRadius: 10, objectFit: "cover" }} />}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                const r = await uploadImage(f);
-                if ("error" in r) setMsg({ text: r.error, bad: true });
-                else set("poster_url", r.url);
-              }}
-            />
-            {v.poster_url && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => set("poster_url", null)}>
-                Убрать обложку
-              </button>
-            )}
-          </div>,
-          "Без обложки карточка оформляется в фирменном стиле автоматически",
-        )}
+        <PhotoField key={saves} label="Фото события" url={v.poster_url} min={1200} onChange={(u) => set("poster_url", u)} hint="Стоит в баннере афиши и на странице события. Лучше всего вертикальное, от 1400×2300. Горизонтальное тоже подойдёт: займёт верх баннера" />
         {field(
           "Адрес страницы",
-          <input value={v.slug} onChange={(e) => setV((p) => ({ ...p, slug: e.target.value, slugTouched: true }))} pattern="[a-z0-9-]{3,80}" required />,
+          <input value={v.slug} onChange={(e) => setV((p) => ({ ...p, slug: e.target.value, slugTouched: true }))} pattern="[a-z0-9\-]{3,80}" required />,
           `Ссылка для сторис: /events/${v.slug}`,
         )}
         {field(

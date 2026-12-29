@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { adminApi, uploadImage } from "./api";
+import { adminApi, toForm } from "./api";
+import { PhotoField } from "./PhotoField";
 
 type Item = {
   id: number;
@@ -51,7 +52,7 @@ export function MenuEditor({ cats }: { cats: Cat[] }) {
         </div>
       )}
       {item && (
-        <div className="card form-grid cols-2">
+        <div key={item.id} ref={toForm} className="card form-grid cols-2 edit-form">
           <div className="field"><label>Название</label><input value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} /></div>
           <div className="field">
             <label>Категория</label>
@@ -83,16 +84,7 @@ export function MenuEditor({ cats }: { cats: Cat[] }) {
               placeholder="3 кружки; 3750"
             />
           </div>
-          <div className="field">
-            <label>Фото</label>
-            {item.photo_url && <img src={item.photo_url} alt="" style={{ width: 88, height: 88, objectFit: "cover", borderRadius: 8 }} />}
-            <input type="file" accept="image/*" onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const r = await uploadImage(f);
-              if ("error" in r) setMsg(r.error); else setItem({ ...item, photo_url: r.url });
-            }} />
-          </div>
+          <PhotoField label="Фото блюда" url={item.photo_url} min={800} onChange={(u) => setItem((p) => p && { ...p, photo_url: u })} />
           <div className="field"><label>Порядок</label><input type="number" value={item.sort_order} onChange={(e) => setItem({ ...item, sort_order: Number(e.target.value) })} /></div>
           <label className="check"><input type="checkbox" checked={item.available} onChange={(e) => setItem({ ...item, available: e.target.checked })} /> В наличии (снимите — блюдо уйдёт в стоп-лист)</label>
           <label className="check"><input type="checkbox" checked={item.visible} onChange={(e) => setItem({ ...item, visible: e.target.checked })} /> Показывать в меню</label>

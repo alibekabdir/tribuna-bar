@@ -29,3 +29,6 @@ export async function uploadImage(file: File): Promise<{ url: string; width: num
   const data = await res.json().catch(() => ({}));
   return res.ok ? data : { error: data.message ?? "Не удалось загрузить" };
 }
+
+/** Форма открывается вверху списка: прокручиваем к ней, иначе с телефона её не видно. */
+export const toForm = (el: HTMLElement | null) => el?.scrollIntoView({ block: "start" });

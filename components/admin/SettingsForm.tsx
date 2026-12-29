@@ -1,12 +1,14 @@
 "use client";
 import { useState } from "react";
 import type { Settings } from "@/lib/settings";
-import { adminApi, uploadImage } from "./api";
+import { adminApi } from "./api";
+import { PhotoField } from "./PhotoField";
 
 export function SettingsForm({ initial, canBookingRules }: { initial: Settings; canBookingRules: boolean }) {
   const [s, setS] = useState(initial);
+  const [saves, setSaves] = useState(0); // после сохранения поля с фото убирают напоминание
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS({ ...s, [k]: v });
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((p) => ({ ...p, [k]: v }));
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: Partial<Settings> = { ...s };
@@ -19,13 +21,8 @@ export function SettingsForm({ initial, canBookingRules }: { initial: Settings; 
       delete body.ordersEnabled;
     }
     const r = await adminApi("/api/admin/settings", "PATCH", body);
+    if (r.ok) setSaves((n) => n + 1);
     setMsg(r.ok ? { text: "Сохранено — изменения уже на сайте" } : { text: r.data.message ?? "Ошибка", bad: true });
-  };
-  const upload = async (f: File | undefined, cb: (url: string) => void) => {
-    if (!f) return;
-    const r = await uploadImage(f);
-    if ("error" in r) setMsg({ text: r.error, bad: true });
-    else cb(r.url);
   };
   const input = (label: string, k: keyof Settings, hint?: string) => (
     <div className="field">
@@ -51,10 +48,11 @@ export function SettingsForm({ initial, canBookingRules }: { initial: Settings; 
         {input("Парковка", "parking")}
         {input("Ссылка на схему парковки", "parkingPhoto", "Добавляется в сообщение WhatsApp после брони")}
       </div>
-      <div className="card form-grid cols-2">
-        <Photo label="Карта или фото на странице «Адрес»" url={s.mapPhoto} onFile={(f) => upload(f, (url) => set("mapPhoto", url))} onClear={() => set("mapPhoto", "")} />
+      <div key={saves} className="card form-grid cols-2">
+        <PhotoField label="Баннер афиши по умолчанию" url={s.heroPhoto} min={1200} onChange={(u) => set("heroPhoto", u ?? "")} hint="Показывается, когда у ближайшей трансляции нет своего фото. Пусто: стандартное фото трибуны" />
+        <PhotoField label="Карта или фото на странице «Адрес»" url={s.mapPhoto} min={1000} onChange={(u) => set("mapPhoto", u ?? "")} />
         {([["trib", "Фото трибуны (и главной)"], ["f1", "Фото 1 этажа"], ["f2", "Фото 2 этажа"]] as const).map(([z, l]) => (
-          <Photo key={z} label={l} url={s.zonePhotos[z]} onFile={(f) => upload(f, (url) => set("zonePhotos", { ...s.zonePhotos, [z]: url }))} onClear={() => set("zonePhotos", { ...s.zonePhotos, [z]: "" })} />
+          <PhotoField key={z} label={l} url={s.zonePhotos[z]} min={1000} onChange={(u) => setS((p) => ({ ...p, zonePhotos: { ...p.zonePhotos, [z]: u ?? "" } }))} />
         ))}
       </div>
       <div className="card form-grid cols-2">
@@ -97,16 +95,5 @@ export function SettingsForm({ initial, canBookingRules }: { initial: Settings; 
       {msg && <div className={`notice ${msg.bad ? "notice-bad" : "notice-ok"} small`}>{msg.text}</div>}
       <button className="btn btn-primary" style={{ justifySelf: "start" }}>Сохранить</button>
     </form>
-  );
-}
-
-function Photo({ label, url, onFile, onClear }: { label: string; url: string; onFile: (f: File | undefined) => void; onClear: () => void }) {
-  return (
-    <div className="field">
-      <label>{label}</label>
-      {url && <img src={url} alt="" style={{ height: 110, borderRadius: 8, objectFit: "cover" }} />}
-      <input type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} />
-      {url && <button type="button" className="btn btn-ghost btn-sm" style={{ justifySelf: "start" }} onClick={onClear}>Убрать</button>}
-    </div>
   );
 }

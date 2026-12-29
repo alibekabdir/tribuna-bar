@@ -1,39 +1,30 @@
+import crypto from "node:crypto";
 import path from "node:path";
+import sharp from "sharp";
+import { q } from "./db";
+import { badRequest } from "./errors";
 
-/** Загруженные файлы хранятся вне сборки: в production Next.js не отдаёт файлы, добавленные в public после build. */
+/** Старые файлы с диска. Новые фото хранятся в таблице uploads и попадают в резервную копию базы. */
 export function uploadDir() {
   return path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads"));
 }
 
-export const IMAGE_TYPES: Record<string, { ext: string; magic: (b: Buffer) => boolean }> = {
-  "image/jpeg": { ext: "jpg", magic: (b) => b[0] === 0xff && b[1] === 0xd8 },
-  "image/png": { ext: "png", magic: (b) => b.subarray(0, 4).toString("hex") === "89504e47" },
-  "image/webp": { ext: "webp", magic: (b) => b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP" },
-};
+/** Больше телефону не нужно: на самых чётких экранах баннер занимает около 1450×2300 точек. */
+const MAX_SIDE = 2400;
 
-/** Размеры изображения из заголовка файла (JPEG/PNG/WebP) — без внешних библиотек. */
-export function imageSize(b: Buffer): { width: number; height: number } | null {
-  if (b.subarray(0, 4).toString("hex") === "89504e47") return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
-  if (b.subarray(0, 4).toString() === "RIFF") {
-    const chunk = b.subarray(12, 16).toString();
-    if (chunk === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
-    if (chunk === "VP8 ") return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
-    if (chunk === "VP8L") {
-      const bits = b.readUInt32LE(21);
-      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
-    }
+/** Поворачивает снимок с телефона, убирает геометку, уменьшает и сохраняет. Размер пишется в имя: по нему сайт выбирает вид баннера. */
+export async function storeImage(buf: Buffer) {
+  let out;
+  try {
+    const img = sharp(buf, { limitInputPixels: 60_000_000 });
+    const { format } = await img.metadata();
+    if (!["jpeg", "png", "webp"].includes(format ?? "")) throw new Error("format");
+    out = await img.rotate().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true }).webp({ quality: 86 }).toBuffer({ resolveWithObject: true });
+  } catch {
+    throw badRequest("Не получилось прочитать фото. Нужен файл JPEG, PNG или WebP до 60 мегапикселей");
   }
-  if (b[0] === 0xff && b[1] === 0xd8) {
-    let i = 2;
-    while (i < b.length) {
-      if (b[i] !== 0xff) return null;
-      const marker = b[i + 1];
-      const len = b.readUInt16BE(i + 2);
-      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
-        return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
-      }
-      i += 2 + len;
-    }
-  }
-  return null;
+  const { width, height } = out.info;
+  const name = `${crypto.randomBytes(12).toString("hex")}-${width}x${height}.webp`;
+  await q(`INSERT INTO uploads (name, type, data) VALUES ($1, 'image/webp', $2)`, [name, out.data]);
+  return { url: `/uploads/${name}`, width, height };
 }

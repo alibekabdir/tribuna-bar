@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { adminApi, uploadImage } from "./api";
+import { adminApi, toForm } from "./api";
+import { PhotoField } from "./PhotoField";
 
 type T = { id?: number; slug: string; name: string; sport: string; poster_url: string | null; sort_order: number };
 
@@ -24,7 +25,7 @@ export function TournamentsEditor({ items }: { items: T[] }) {
         + Турнир
       </button>
       {edit && (
-        <div className="card form-grid cols-2">
+        <div key={edit.id ?? "new"} ref={toForm} className="edit-form card form-grid cols-2">
           <div className="field"><label>Название</label><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
           <div className="field"><label>Адрес (латиница)</label><input value={edit.slug} onChange={(e) => setEdit({ ...edit, slug: e.target.value })} placeholder="champions-league" /></div>
           <div className="field">
@@ -35,16 +36,7 @@ export function TournamentsEditor({ items }: { items: T[] }) {
             </select>
           </div>
           <div className="field"><label>Порядок на афише</label><input type="number" value={edit.sort_order} onChange={(e) => setEdit({ ...edit, sort_order: Number(e.target.value) })} /></div>
-          <div className="field full">
-            <label>Обложка турнира</label>
-            {edit.poster_url && <img src={edit.poster_url} alt="" style={{ maxHeight: 120, borderRadius: 8 }} />}
-            <input type="file" accept="image/*" onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const r = await uploadImage(f);
-              if ("error" in r) setMsg(r.error); else setEdit({ ...edit, poster_url: r.url });
-            }} />
-          </div>
+          <PhotoField label="Фото турнира" url={edit.poster_url} min={1200} onChange={(u) => setEdit((p) => p && { ...p, poster_url: u })} hint="Для событий турнира, у которых нет своего фото" />
           {msg && <div className="notice notice-bad small full">{msg}</div>}
           <div className="actions full">
             <button className="btn btn-primary btn-sm" onClick={save}>Сохранить</button>

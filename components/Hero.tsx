@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { cap, dayWords, fmtDate, fmtTime, isNight, weekdayWord } from "@/lib/format";
+import { isWide } from "@/lib/photo";
 import type { ScheduleEvent } from "@/lib/queries";
 import { sportStyle } from "@/lib/sports";
 import { bookingAction } from "./EventBits";
 
 /** Ближайшая трансляция. Когда она закончится, открытая страница сама покажет следующую. */
-export function Hero({ e }: { e: ScheduleEvent }) {
+export function Hero({ e, photo }: { e: ScheduleEvent; photo: string }) {
   const router = useRouter();
   const end = new Date(e.seating_end).getTime();
   useEffect(() => {
@@ -22,12 +23,13 @@ export function Hero({ e }: { e: ScheduleEvent }) {
     };
   });
   const c = sportStyle(e.sport);
-  const img = e.poster_url ?? e.tournament_poster;
+  // Фото события, затем обложка турнира, затем общее фото баннера из настроек
+  const img = e.poster_url || e.tournament_poster || photo || "/brand/tribuna-hero.webp";
   const act = bookingAction(e);
   const night = e.time_known && isNight(e.starts_at);
   return (
-    <section className="hero" aria-labelledby="hero-t">
-      <img className={img ? "" : "stock"} src={img ?? "/brand/tribuna.webp"} alt="" fetchPriority="high" />
+    <section className={`hero ${isWide(img) ? "wide" : ""}`} aria-labelledby="hero-t">
+      <img src={img} alt="" fetchPriority="high" />
       <div className="hero-top">
         <b>Ближайшая трансляция</b>
         <span className="kind" style={{ background: c.bg, color: c.ink }}>{c.label}</span>

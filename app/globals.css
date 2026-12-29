@@ -287,3 +287,9 @@ table.t tr:hover td { background: rgba(255,255,255,.02); }
   table.cards td:nth-child(2) { order: -1; flex: 1 0 100%; font-size: 16px; }
   table.cards td:nth-child(1), table.cards td:last-child { flex: 1 0 100%; }
 }
+/* Поле с фото: кнопка вместо системного «Выберите файл» */
+.photo { align-content: start; } .photo-l { font-weight: 700; font-size: 14px; }
+.photo > img { height: 150px; max-width: 100%; width: auto; justify-self: start; border-radius: 8px; object-fit: contain; background: #0008; }
+.photo input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; } .photo input:focus-visible + label { outline: 2px solid currentColor; outline-offset: 2px; }
+.photo label.btn { cursor: pointer; min-height: 40px; }
+.edit-form { scroll-margin-top: 116px; }

@@ -24,6 +24,7 @@ const Body = z
     yandexUrl: mapLink,
     googleUrl: mapLink,
     parking: z.string().max(500),
+    heroPhoto: z.string().max(300),
     mapPhoto: z.string().max(300),
     parkingPhoto: z.string().max(500),
     zonePhotos: z.object({ trib: z.string().max(300), f1: z.string().max(300), f2: z.string().max(300) }),

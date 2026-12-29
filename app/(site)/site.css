@@ -94,8 +94,12 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 /* Главное событие: почти весь первый экран, снизу видно начало расписания */
 .hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 72px; padding: 16px; min-height: calc(100vh - 114px - 84px); min-height: calc(100svh - 114px - var(--safe-b) - 84px); max-height: 760px; overflow: hidden; background: #0c1a11; }
-.hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .hero > img.stock { object-position: 50% 30%; }
-.hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(8, 24, 14, 0.62) 0, rgba(8, 24, 14, 0.08) 26%, rgba(10, 34, 19, 0.72) 58%, #1b4f2e 100%); }
+.hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Горизонтальное фото не растягиваем на весь баннер: оно остаётся чётким сверху и переходит в зелёный */
+.hero.wide { background: #1b4f2e; min-height: min(calc(100vh - 198px), calc(var(--col) * 0.82 + 215px)); min-height: min(calc(100svh - 198px - var(--safe-b)), calc(var(--col) * 0.82 + 215px)); } .hero.wide > img { bottom: auto; height: auto; aspect-ratio: 111 / 91; }
+.hero.wide::before { bottom: auto; aspect-ratio: 111 / 91; width: 100%; background: linear-gradient(180deg, rgba(8, 24, 14, 0.88) 0, rgba(8, 24, 14, 0.66) 12%, rgba(8, 24, 14, 0) 30%, rgba(27, 79, 46, 0) 50%, rgba(27, 79, 46, 0.72) 76%, #1b4f2e 100%); }
+.hero-top b, .hero-l, .hero h2 { text-shadow: 0 1px 8px rgba(8, 24, 14, 0.7); }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(8, 24, 14, 0.88) 0, rgba(8, 24, 14, 0.7) 12%, rgba(8, 24, 14, 0.1) 28%, rgba(10, 34, 19, 0.2) 38%, rgba(10, 34, 19, 0.84) 56%, #1b4f2e 100%); }
 .hero > div { position: relative; z-index: 2; }
 .hero-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .hero-top b { font: 900 13px/1.2 var(--disp); text-transform: uppercase; color: var(--lime); }
 .hero-b { display: grid; gap: 12px; } .hero-l { font-weight: 600; }
@@ -219,4 +223,12 @@ details { border-bottom: 1px solid var(--line); } summary { font-weight: 600; cu
 @media (max-height: 580px) and (orientation: portrait) {
   .hero { gap: 20px; padding: 12px 16px; min-height: 0; } .hero-b { gap: 8px; }
   .hero h2 { font-size: 22px; } .hero-t { font-size: 32px; } .hero-w { gap: 10px; padding-top: 8px; } .hero-w p { font-size: 13px; }
+}
+
+/* Мало высоты: текст ложится поверх фото, поэтому фото темнее */
+@media (max-height: 580px) {
+  .hero.wide { min-height: 0; }
+  .hero::before { background: linear-gradient(180deg, rgba(8, 24, 14, 0.8) 0, rgba(10, 34, 19, 0.74) 60%, #1b4f2e 100%); }
+  .hero.wide > img { bottom: 0; height: 100%; aspect-ratio: auto; object-position: 50% 40%; }
+  .hero.wide::before { bottom: 0; aspect-ratio: auto; background: linear-gradient(180deg, rgba(8, 24, 14, 0.74) 0, rgba(10, 34, 19, 0.66) 60%, #1b4f2e 100%); }
 }

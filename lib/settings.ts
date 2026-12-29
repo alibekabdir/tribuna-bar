@@ -18,6 +18,7 @@ export type Settings = {
   yandexUrl: string;
   googleUrl: string;
   parking: string;
+  heroPhoto: string; // баннер афиши, если у события нет своего фото; пусто — фото трибуны
   mapPhoto: string; // фото или карта на странице «Адрес»
   parkingPhoto: string; // ссылка на схему парковки для сообщения в WhatsApp
   zonePhotos: Record<Zone, string>;
@@ -46,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   yandexUrl: `https://yandex.kz/maps/?text=${PLACE}`,
   googleUrl: `https://www.google.com/maps/search/?api=1&query=${PLACE}`,
   parking: "Через дорогу от бара есть бесплатная парковка по Байтурсынова.",
+  heroPhoto: "",
   mapPhoto: "",
   parkingPhoto: "",
   zonePhotos: { trib: "/brand/tribuna.webp", f1: "", f2: "" },
