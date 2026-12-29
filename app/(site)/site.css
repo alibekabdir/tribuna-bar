@@ -90,8 +90,14 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .q::placeholder { color: var(--muted); } .q:focus { outline: 0; border-color: var(--lime); }
 .afisha {
   --bg: #1b4f2e; --surf: #225a37; --surf2: #2a6540; --line: rgba(244, 246, 233, 0.26); --muted: #c5d4c5; --lime: #cfd986;
-  background: var(--bg); min-height: calc(100vh - 114px); padding-bottom: 28px;
+  background: var(--bg); min-height: calc(100vh - 114px);
 }
+/* Само расписание — на тёмном фоне, как разделы меню. Высота на весь экран, чтобы внизу не проглядывал зелёный */
+.sch-d {
+  --bg: #0f1711; --surf: #172219; --surf2: #203024; --line: #33463a; --muted: #a9b8ab;
+  display: grid; gap: 14px; align-content: start; margin: 4px -16px 0; padding: 0 16px 28px; min-height: calc(100vh - 114px); background: var(--bg); border-top: 2px solid var(--lime);
+}
+.sch-d > * { min-width: 0; }
 /* Главное событие: почти весь первый экран, снизу видно начало расписания */
 .hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 72px; padding: 16px; min-height: calc(100vh - 114px - 84px); min-height: calc(100svh - 114px - var(--safe-b) - 84px); max-height: 760px; overflow: hidden; background: #0c1a11; }
 .hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -109,7 +115,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .hero .btn, .afisha .tk-go.book { background: var(--lime); color: #143c22; }
 /* Расписание: строки как в кинотеатре, справа корешок билета */
 .sch { padding: 22px 16px 0; display: grid; gap: 14px; } .sch-a { height: 0; margin-bottom: -14px; scroll-margin-top: calc(54px + env(safe-area-inset-top, 0px)); } .sch > * { min-width: 0; }
-.sch-nav { position: sticky; top: calc(54px + env(safe-area-inset-top, 0px)); z-index: 3; background: var(--bg); margin: 0 -16px; padding: 6px 16px 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); } .sch-nav > * { min-width: 0; }
+.sch-nav { position: sticky; top: calc(54px + env(safe-area-inset-top, 0px)); z-index: 3; background: var(--bg); margin: 0 -16px; padding: 14px 16px 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); } .sch-nav > * { min-width: 0; }
 .mon { display: flex; align-items: center; } .mon b { flex: 1; text-align: center; font: 900 15px/1.2 var(--disp); text-transform: uppercase; }
 .arr { width: 44px; height: 44px; padding: 0 0 4px; background: none; border: 1px solid var(--line); border-radius: 4px; font-size: 26px; line-height: 1; } .arr:disabled { opacity: 0.35; cursor: default; }
 .calb { margin-left: 8px; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line); border-radius: 4px; font-size: 15px; } .calb svg { width: 20px; height: 20px; color: var(--lime); }

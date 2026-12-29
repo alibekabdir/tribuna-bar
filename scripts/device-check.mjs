@@ -244,7 +244,7 @@ async function main() {
   await p.goto(`${URL_}/afisha`, { waitUntil: "load" });
   const evs = [];
   for (let m = 0; m < 12; m++) {
-    evs.push(...(await p.$$eval(".sch > .day .tk", (a) => a.map((e) => ({ slug: e.querySelector("h4 a").getAttribute("href").split("/").pop(), text: e.textContent })))));
+    evs.push(...(await p.$$eval(".sch-d > .day .tk", (a) => a.map((e) => ({ slug: e.querySelector("h4 a").getAttribute("href").split("/").pop(), text: e.textContent })))));
     const next = p.locator(".sch-nav .arr").nth(1);
     if (await next.isDisabled()) break;
     await next.click();

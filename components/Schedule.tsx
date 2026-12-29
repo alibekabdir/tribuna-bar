@@ -107,60 +107,62 @@ export function Schedule({ events, today }: { events: ScheduleEvent[]; today: st
     <section className="sch" aria-labelledby="sch-t">
       <h2 id="sch-t">Расписание трансляций</h2>
       {events.some((e) => e.is_demo) && <p className="muted small">Это пример афиши. Настоящие события появятся перед открытием.</p>}
-      <div className="sch-a" ref={top} />
-      <div className="sch-nav">
-        <div className="mon">
-          {arrows(-1)}
-          <b aria-live="polite">{q ? "Все месяцы" : monthName(month)}</b>
-          {arrows(1)}
-          <button type="button" className="calb" onClick={() => setCal(true)} aria-haspopup="dialog"><Icon name="afisha" />Дата</button>
-        </div>
-        <div className="chips" role="group" aria-label="Вид спорта">
-          {["all", ...sports].map((k) => (
-            <button key={k} type="button" className="chip" aria-pressed={sport === k} onClick={() => { setSport(k); toTop(); }}>
-              {k === "all" ? "Все" : SPORTS[k]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <input className="q" type="search" placeholder="Поиск" aria-label="Поиск по афише" value={query} onChange={(e) => { setQuery(e.target.value); setDay(null); }} enterKeyHint="search" />
-      {day && !q && (
-        <div className="row between">
-          <p>Только {fmtDate(`${day}T12:00:00Z`)}</p>
-          <button type="button" className="link" onClick={() => setDay(null)}>Весь месяц</button>
-        </div>
-      )}
-      <Days list={next} />
-      {next.length === 0 && (
-        <div className="empty">
-          <p>{q ? "Ничего не нашлось." : day ? "В этот день трансляций нет." : `${month === first ? "Предстоящих трансляций" : "Трансляций"} ${monthIn(month)} ${month === first ? "больше нет" : "пока нет"}${sport === "all" ? "" : ` в разделе «${SPORTS[sport]}»`}.`}</p>
-          {!q && !day && month < last && <button type="button" className="btn ghost" onClick={() => go(1)}>Смотреть {monthName(addMonths(month, 1)).toLowerCase()}</button>}
-        </div>
-      )}
-      {past.length > 0 && (
-        <details className="past">
-          <summary>Прошедшие трансляции ({past.length})</summary>
-          <Days list={[...past].reverse()} />
-        </details>
-      )}
-      {cal && (
-        <Sheet title="Выбери дату" onClose={() => setCal(false)}>
-          <div className="mon">{arrows(-1)}<b aria-live="polite">{monthName(month)}</b>{arrows(1)}</div>
-          <div className="cal">
-            {["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((d) => <span key={d} aria-hidden>{d}</span>)}
-            {monthGrid(month).map((d, i) =>
-              d ? (
-                <button key={d} type="button" disabled={!count.has(d)} aria-pressed={d === day} aria-current={d === today ? "date" : undefined}
-                  aria-label={`${fmtDate(`${d}T12:00:00Z`)}${count.has(d) ? `, трансляций: ${count.get(d)}` : ", трансляций нет"}`}
-                  onClick={() => { setDay(d); setQuery(""); setCal(false); toTop(); }}>
-                  {Number(d.slice(8))}
-                </button>
-              ) : <i key={`x${i}`} />,
-            )}
+      <div className="sch-d">
+        <div className="sch-a" ref={top} />
+        <div className="sch-nav">
+          <div className="mon">
+            {arrows(-1)}
+            <b aria-live="polite">{q ? "Все месяцы" : monthName(month)}</b>
+            {arrows(1)}
+            <button type="button" className="calb" onClick={() => setCal(true)} aria-haspopup="dialog"><Icon name="afisha" />Дата</button>
           </div>
-          <p className="muted small">Светлым отмечены дни, когда есть трансляции.</p>
-        </Sheet>
-      )}
+          <div className="chips" role="group" aria-label="Вид спорта">
+            {["all", ...sports].map((k) => (
+              <button key={k} type="button" className="chip" aria-pressed={sport === k} onClick={() => { setSport(k); toTop(); }}>
+                {k === "all" ? "Все" : SPORTS[k]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <input className="q" type="search" placeholder="Поиск" aria-label="Поиск по афише" value={query} onChange={(e) => { setQuery(e.target.value); setDay(null); }} enterKeyHint="search" />
+        {day && !q && (
+          <div className="row between">
+            <p>Только {fmtDate(`${day}T12:00:00Z`)}</p>
+            <button type="button" className="link" onClick={() => setDay(null)}>Весь месяц</button>
+          </div>
+        )}
+        <Days list={next} />
+        {next.length === 0 && (
+          <div className="empty">
+            <p>{q ? "Ничего не нашлось." : day ? "В этот день трансляций нет." : `${month === first ? "Предстоящих трансляций" : "Трансляций"} ${monthIn(month)} ${month === first ? "больше нет" : "пока нет"}${sport === "all" ? "" : ` в разделе «${SPORTS[sport]}»`}.`}</p>
+            {!q && !day && month < last && <button type="button" className="btn ghost" onClick={() => go(1)}>Смотреть {monthName(addMonths(month, 1)).toLowerCase()}</button>}
+          </div>
+        )}
+        {past.length > 0 && (
+          <details className="past">
+            <summary>Прошедшие трансляции ({past.length})</summary>
+            <Days list={[...past].reverse()} />
+          </details>
+        )}
+        {cal && (
+          <Sheet title="Выбери дату" onClose={() => setCal(false)}>
+            <div className="mon">{arrows(-1)}<b aria-live="polite">{monthName(month)}</b>{arrows(1)}</div>
+            <div className="cal">
+              {["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((d) => <span key={d} aria-hidden>{d}</span>)}
+              {monthGrid(month).map((d, i) =>
+                d ? (
+                  <button key={d} type="button" disabled={!count.has(d)} aria-pressed={d === day} aria-current={d === today ? "date" : undefined}
+                    aria-label={`${fmtDate(`${d}T12:00:00Z`)}${count.has(d) ? `, трансляций: ${count.get(d)}` : ", трансляций нет"}`}
+                    onClick={() => { setDay(d); setQuery(""); setCal(false); toTop(); }}>
+                    {Number(d.slice(8))}
+                  </button>
+                ) : <i key={`x${i}`} />,
+              )}
+            </div>
+            <p className="muted small">Светлым отмечены дни, когда есть трансляции.</p>
+          </Sheet>
+        )}
+      </div>
     </section>
   );
 }
