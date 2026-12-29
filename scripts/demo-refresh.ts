@@ -1,6 +1,6 @@
 import "./env";
 import { Pool } from "pg";
-import { seed, SEED_VERSION } from "./seed";
+import { addJanuary, seed, SEED_VERSION } from "./seed";
 
 /**
  * Для демо-стенда: если база пустая или демо-матчи почти все прошли — загружает
@@ -19,6 +19,21 @@ async function main() {
          FROM events`,
     );
     const { total, upcoming } = r.rows[0];
+    const jan = await pool.query(`SELECT 1 FROM settings WHERE key = 'demoJanuary'`);
+    if (total > 0 && !jan.rowCount) {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await addJanuary(c);
+        await c.query("COMMIT");
+        console.log("demo:refresh — добавлены примеры на январь");
+      } catch (e) {
+        await c.query("ROLLBACK");
+        throw e;
+      } finally {
+        c.release();
+      }
+    }
     const v = await pool.query<{ value: string }>(`SELECT value FROM settings WHERE key = 'demoSeedVersion'`);
     if (total > 0 && upcoming >= 4 && v.rows[0]?.value === SEED_VERSION) {
       console.log(`demo:refresh — актуально (впереди матчей: ${upcoming})`);

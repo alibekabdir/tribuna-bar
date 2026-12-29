@@ -13,6 +13,7 @@ export function SettingsForm({ initial, canBookingRules }: { initial: Settings; 
     e.preventDefault();
     const body: Partial<Settings> = { ...s };
     delete (body as Record<string, unknown>).demoSeedVersion;
+    delete (body as Record<string, unknown>).demoJanuary;
     if (!canBookingRules) {
       delete body.confirmationMode;
       delete body.holdMinutes;

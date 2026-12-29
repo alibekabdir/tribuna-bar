@@ -56,6 +56,75 @@ function qr() {
   return crypto.randomBytes(5).toString("base64url").replace(/[-_]/g, "x");
 }
 
+type Ev = { slug: string; sport: string; title: string; stage: string; start: Date; text: string; duration?: number; deposit?: number; game?: boolean; noTime?: boolean; busy: number };
+
+/** Добавляет события и занимает в них часть мест демо-гостями. from — сдвиг номера, чтобы коды и телефоны не повторялись. */
+async function addEvents(c: PoolClient, hall: number, ids: number[], evs: Ev[], from = 0) {
+  const firstBookings: number[] = [];
+  for (const [k0, e] of evs.entries()) {
+    const n = from + k0;
+    const teams = e.sport === "football" ? e.title.split(" — ") : [];
+    const start = new Date(e.start.getTime() - 45 * 60e3);
+    const end = new Date(e.start.getTime() + (e.duration ?? 150) * 60e3);
+    const ev = (
+      await c.query(
+        `INSERT INTO events (slug, hall_id, sport, title, participant_a, participant_b, stage, starts_at, seating_start, seating_end,
+           seat_price, status, is_demo, description, time_known, game_enabled)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'published',true,$12,$13,$14)
+         ON CONFLICT (slug) DO NOTHING RETURNING id`,
+        [e.slug, hall, e.sport, e.title, teams[0] ?? null, teams[1] ?? null, e.stage, e.start, start, end, (e.deposit ?? 0) * 100, e.text, !e.noTime, !!e.game],
+      )
+    ).rows[0]?.id as number | undefined;
+    if (!ev) continue; // такое событие уже есть
+    // Места, занятые в это же время в другом событии, не трогаем
+    const busy = new Set((await c.query(`SELECT seat_id FROM seat_claims WHERE period && tstzrange($1,$2,'[)')`, [start, end])).rows.map((r) => r.seat_id as number));
+    // Занятые места: демо-гости по 1–3 места
+    const taken = ids.filter((id, i) => !busy.has(id) && (i * 37 + (n + 1) * 101 + (i % 7) * 13) % 100 < e.busy * 100);
+    for (let i = 0, k = 1; i < taken.length; k++) {
+      const part = taken.slice(i, (i += 1 + (k % 3)));
+      const b = (
+        await c.query(
+          `INSERT INTO bookings (code, token, event_id, name, phone, guests, status, channel) VALUES ($1,$2,$3,$4,$5,$6,'confirmed',$7) RETURNING id`,
+          [`TB-D${n}${String(k).padStart(2, "0")}${crypto.randomBytes(1).toString("hex").toUpperCase()}`, crypto.randomBytes(24).toString("base64url"), ev, `Демо Гость ${k}`,
+            `+7700000${String(n).padStart(2, "0")}${String(k).padStart(2, "0")}`, part.length, ["site", "whatsapp", "phone"][k % 3]],
+        )
+      ).rows[0].id as number;
+      if (n === 0 && k <= 3) firstBookings.push(b);
+      await c.query(`INSERT INTO booking_seats SELECT $1, unnest($2::int[])`, [b, part]);
+      await c.query(`INSERT INTO seat_claims (seat_id, event_id, period, kind, booking_id) SELECT unnest($1::int[]), $2, tstzrange($3,$4,'[)'), 'booking', $5`, [part, ev, start, end, b]);
+    }
+  }
+  return firstBookings;
+}
+
+/** Ещё 15 примеров с постоянными датами в январе 2027. Дописываются к событиям стенда, ничего не стирая. */
+export async function addJanuary(c: PoolClient) {
+  const jan = (day: number, hh: number, mm = 0) => new Date(Date.UTC(2027, 0, day, hh - 5, mm));
+  const evs: Ev[] = [
+    { slug: "milan-juventus", sport: "football", title: "Милан — Ювентус", stage: "Серия А, 18-й тур", start: jan(2, 17, 30), duration: 120, busy: 0.2, text: "Итальянская классика открывает субботний вечер." },
+    { slug: "khl-salavat-avangard", sport: "hockey", title: "Салават Юлаев — Авангард", stage: "КХЛ, регулярный чемпионат", start: jan(5, 20), busy: 0.2, text: "Хоккейный вечер на главном экране." },
+    { slug: "ps-turnir-pary", sport: "playstation", title: "Турнир по PlayStation: пары", stage: "Мероприятие TRIBUNA BAR", start: jan(7, 19), busy: 0.34, text: "Играем двое на двое на большом экране. Запись команд у администратора." },
+    { slug: "atletico-sevilla", sport: "football", title: "Атлетико — Севилья", stage: "Ла Лига, 19-й тур", start: jan(9, 22), busy: 0.34, text: "Субботний вечер с испанским футболом." },
+    { slug: "dota-match-day", sport: "esports", title: "Dota 2: матч дня", stage: "Групповой этап", start: jan(12, 19), busy: 0.2, text: "Главный матч игрового дня на большом экране." },
+    { slug: "napoli-roma", sport: "football", title: "Наполи — Рома", stage: "Кубок Италии, 1/4 финала", start: jan(14, 1), busy: 0.34, text: "Кубковый матч: проигравший вылетает." },
+    { slug: "euroleague-real-olympiacos", sport: "basketball", title: "Реал Мадрид — Олимпиакос", stage: "Евролига, регулярный сезон", start: jan(15, 20), busy: 0.2, text: "Европейский баскетбол высшего уровня." },
+    { slug: "boxing-night", sport: "mma", title: "Вечер бокса: главный бой", stage: "Главный кард", start: jan(17, 21), busy: 0.62, deposit: 10000, text: "Большой боксёрский вечер. Начинаем с боёв андеркарда." },
+    { slug: "khl-barys-traktor", sport: "hockey", title: "Барыс — Трактор", stage: "КХЛ, регулярный чемпионат", start: jan(19, 19), busy: 0.34, text: "Болеем за столичную команду всей трибуной." },
+    { slug: "quiz-sport", sport: "bar", title: "Большой спортивный квиз", stage: "Мероприятие TRIBUNA BAR", start: jan(20, 20), busy: 0.2, text: "Футбол, хоккей и единоборства в одной игре. Команды до шести человек." },
+    { slug: "lyon-ajax", sport: "football", title: "Лион — Аякс", stage: "Лига Европы, 7-й тур", start: jan(22, 1), busy: 0.2, text: "Ночь еврокубков. Работаем до конца матча." },
+    { slug: "juventus-inter", sport: "football", title: "Ювентус — Интер", stage: "Серия А, 21-й тур", start: jan(24, 22, 30), busy: 0.34, game: true, text: "Дерби Италии на главном экране." },
+    { slug: "ps-turnir-ufc", sport: "playstation", title: "Турнир по UFC на PlayStation", stage: "Мероприятие TRIBUNA BAR", start: jan(26, 19), busy: 0.2, text: "Бои один на один, победитель остаётся на арене. Запись у администратора." },
+    { slug: "barca-psg", sport: "football", title: "Барселона — ПСЖ", stage: "Лига чемпионов, 8-й тур", start: jan(28, 1), busy: 0.75, deposit: 10000, game: true, text: "Последний тур этапа лиги и главная вывеска ночи." },
+    { slug: "bayern-dortmund", sport: "football", title: "Бавария — Боруссия Дортмунд", stage: "Бундеслига, 20-й тур", start: jan(30, 22, 30), busy: 0.62, text: "Главный матч немецкого футбола." },
+  ].filter((e) => e.start.getTime() > Date.now());
+  const hall = (await c.query(`SELECT id FROM halls ORDER BY id LIMIT 1`)).rows[0]?.id as number | undefined;
+  if (!hall) return;
+  const ids = (await c.query(`SELECT id FROM seats WHERE hall_id = $1 ORDER BY id`, [hall])).rows.map((r) => r.id as number);
+  await addEvents(c, hall, ids, evs, 40);
+  // Отметка, чтобы удалённые в панели примеры не возвращались после перезапуска
+  await c.query(`INSERT INTO settings (key, value) VALUES ('demoJanuary', 'true') ON CONFLICT (key) DO NOTHING`);
+}
+
 async function seed(c: PoolClient) {
   // Очистка только демо-сущностей и справочников стенда
   await c.query(`TRUNCATE order_items, orders, predictions, messages, subscribers, guest_sessions, seat_claims, holds, booking_seats, bookings, waitlist, analytics_events, audit_log RESTART IDENTITY CASCADE`);
@@ -86,7 +155,6 @@ async function seed(c: PoolClient) {
   const at = (dayOffset: number, hh: number, mm = 0) => new Date(baseUtc + dayOffset * 86400e3 + (hh * 60 + mm) * 60e3);
 
   // Примеры событий из прототипа. Даты сдвинуты к текущему дню, поэтому все помечены is_demo.
-  type Ev = { slug: string; sport: string; title: string; stage: string; start: Date; text: string; duration?: number; deposit?: number; game?: boolean; noTime?: boolean; busy: number };
   const evs: Ev[] = [
     { slug: "khl-barys-akbars", sport: "hockey", title: "Барыс — Ак Барс", stage: "КХЛ, регулярный чемпионат", start: at(1, 19), busy: 0.34, text: "Домашний матч столичной команды на главном экране." },
     { slug: "inter-liverpool", sport: "football", title: "Интер — Ливерпуль", stage: "Лига чемпионов, 7-й тур", start: at(2, 1), busy: 0.62, text: "Два клуба с большой европейской историей решают, кто пойдёт дальше напрямую." },
@@ -107,36 +175,8 @@ async function seed(c: PoolClient) {
     { slug: "chelsea-tottenham", sport: "football", title: "Челси — Тоттенхэм", stage: "АПЛ, 24-й тур", start: at(23, 21, 30), busy: 0.34, text: "Лондонское дерби." },
     { slug: "ufc-fight-night", sport: "mma", title: "UFC Fight Night", stage: "Главный кард", start: at(27, 21), busy: 0.34, text: "Вечер единоборств на главном экране." },
   ];
-  const ids = [...seatIds.values()];
-  const firstBookings: number[] = [];
-  for (const [n, e] of evs.entries()) {
-    const teams = e.sport === "football" ? e.title.split(" — ") : [];
-    const start = new Date(e.start.getTime() - 45 * 60e3);
-    const end = new Date(e.start.getTime() + (e.duration ?? 150) * 60e3);
-    const ev = (
-      await c.query(
-        `INSERT INTO events (slug, hall_id, sport, title, participant_a, participant_b, stage, starts_at, seating_start, seating_end,
-           seat_price, status, is_demo, description, time_known, game_enabled)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'published',true,$12,$13,$14) RETURNING id`,
-        [e.slug, hall, e.sport, e.title, teams[0] ?? null, teams[1] ?? null, e.stage, e.start, start, end, (e.deposit ?? 0) * 100, e.text, !e.noTime, !!e.game],
-      )
-    ).rows[0].id as number;
-    // Занятые места: демо-гости по 1–3 места
-    const taken = ids.filter((_, i) => (i * 37 + (n + 1) * 101 + (i % 7) * 13) % 100 < e.busy * 100);
-    for (let i = 0, k = 1; i < taken.length; k++) {
-      const part = taken.slice(i, (i += 1 + (k % 3)));
-      const b = (
-        await c.query(
-          `INSERT INTO bookings (code, token, event_id, name, phone, guests, status, channel) VALUES ($1,$2,$3,$4,$5,$6,'confirmed',$7) RETURNING id`,
-          [`TB-D${n}${String(k).padStart(2, "0")}${crypto.randomBytes(1).toString("hex").toUpperCase()}`, crypto.randomBytes(24).toString("base64url"), ev, `Демо Гость ${k}`,
-            `+7700000${String(n).padStart(2, "0")}${String(k).padStart(2, "0")}`, part.length, ["site", "whatsapp", "phone"][k % 3]],
-        )
-      ).rows[0].id as number;
-      if (n === 0 && k <= 3) firstBookings.push(b);
-      await c.query(`INSERT INTO booking_seats SELECT $1, unnest($2::int[])`, [b, part]);
-      await c.query(`INSERT INTO seat_claims (seat_id, event_id, period, kind, booking_id) SELECT unnest($1::int[]), $2, tstzrange($3,$4,'[)'), 'booking', $5`, [part, ev, start, end, b]);
-    }
-  }
+  const firstBookings = await addEvents(c, hall, [...seatIds.values()], evs);
+  await addJanuary(c);
   for (const b of firstBookings) await onBooked(c, b); // чтобы в очереди WhatsApp было что показать
 
   // ---- Меню ------------------------------------------------------------------
